@@ -18,10 +18,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install renderers (draw.io, LibreOffice, xvfb)
+        env:
+          GH_TOKEN: ${{ github.token }}  # anonymous GitHub API calls hit the rate limit (403)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb libreoffice-draw libasound2t64 libgbm1 libnss3 libxss1 libsecret-1-0
-          LATEST=$(curl -fsSL https://api.github.com/repos/jgraph/drawio-desktop/releases/latest | python3 -c 'import json,sys;print(json.load(sys.stdin)["tag_name"][1:])')
+          LATEST=$(gh release view -R jgraph/drawio-desktop --json tagName -q .tagName | sed 's/^v//')
           curl -fL -o drawio.deb "https://github.com/jgraph/drawio-desktop/releases/download/v${LATEST}/drawio-amd64-${LATEST}.deb"
           sudo apt-get install -y ./drawio.deb
           mkdir -p ~/tools/drawio-26.0.16 && cd ~/tools/drawio-26.0.16

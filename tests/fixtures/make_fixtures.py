@@ -103,6 +103,8 @@ PRIMITIVES = [
     ("Double", "ellipse;shape=doubleEllipse;whiteSpace=wrap;html=1;", 80, 80),
     ("", "line;strokeWidth=2;html=1;", 120, 10),
     ("Data", "shape=cylinder;whiteSpace=wrap;html=1;", 60, 80),
+    ("Swimlane", "swimlane;whiteSpace=wrap;html=1;", 120, 80),
+    ("Lane", "swimlane;horizontal=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;", 120, 80),
 ]
 
 STYLES = [

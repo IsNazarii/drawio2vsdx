@@ -62,6 +62,38 @@ def rectangle(style, w, h):
     return _geo(b, r)
 
 
+@register("swimlane")
+def swimlane(style, w, h):
+    """mxSwimlane.paintSwimlane: filled title bar (``startSize``, default 40) + outlined body.
+
+    The body is not filled unless ``swimlaneFillColor`` is set; Visio has one fill colour
+    per shape, so a body colour other than the title's is drawn with the title colour
+    (approximated). The label sits in the title bar (getLabelBounds).
+    """
+    horizontal = style.get("horizontal", "1") not in ("0", "false")
+    size = max(0.0, get_float(style, "startSize", 40))
+    b = PathBuilder()
+    if horizontal:
+        f = min(size, h)
+        b.rect(0, 0, w, f).fill_and_stroke()
+        if f < h:
+            b.begin().move_to(0, f).line_to(0, h).line_to(w, h).line_to(w, f)
+    else:
+        f = min(size, w)
+        b.rect(0, 0, f, h).fill_and_stroke()
+        if f < w:
+            b.begin().move_to(f, 0).line_to(w, 0).line_to(w, h).line_to(f, h)
+    if (horizontal and f < h) or (not horizontal and f < w):
+        lane = style.get("swimlaneFillColor", "none")
+        if lane not in ("none", "", None):
+            b.close().fill_and_stroke()
+        else:
+            b.stroke()
+    geo = _geo(b)
+    geo.label_margins = (0.0, 0.0, 0.0, h - f) if horizontal else (0.0, 0.0, w - f, 0.0)
+    return geo
+
+
 @register("ellipse")
 def ellipse(style, w, h):
     return _geo(PathBuilder().ellipse(0, 0, w, h).fill_and_stroke())

@@ -227,9 +227,15 @@ def text_block(
         lw = get_float(style, "labelWidth", w)
         bx += (w - lw) / 2
         bw = lw
-    margins = tuple(a + b for a, b in zip(spacing(style), shape_margins))
     horizontal = style.get("horizontal", "1") not in ("0", "false")
-    if not horizontal:
+    if horizontal:
+        margins = tuple(a + b for a, b in zip(spacing(style), shape_margins))
+    else:
+        # Visio applies margins in the rotated block's own frame: shrink the box to the
+        # label area instead (e.g. the title column of a vertical swimlane).
+        sl, st, sr, sb = shape_margins
+        bx, by, bw, bh = bx + sl, by + st, max(0.0, bw - sl - sr), max(0.0, bh - st - sb)
+        margins = spacing(style)
         # text runs bottom-to-top: the block's own width runs along the shape height
         cx, cy = bx + bw / 2, by + bh / 2
         bw, bh = bh, bw

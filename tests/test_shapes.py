@@ -169,6 +169,22 @@ def test_primitives_all_native():
     assert not [e for e in report.entries if e.level in (Level.UNSUPPORTED, Level.WARNING)]
 
 
+def test_swimlane_title_and_body():
+    page, _, _ = _convert("primitives.drawio")
+    sw = _by_text(page, "Swimlane")
+    secs = sw.findall("v:Section[@N='Geometry']", NS)
+    assert [(g.find("v:Cell[@N='NoFill']", NS).get("V"), g.find("v:Cell[@N='NoLine']", NS).get("V")) for g in secs] == [("0", "0"), ("1", "0")]
+    # title bar: top 23px of 80 (Visio Y up)
+    ys = [float(c.get("V")) for c in secs[0].findall("v:Row/v:Cell[@N='Y']", NS)]
+    assert min(ys) == pytest.approx(1 - 23 / 80) and max(ys) == pytest.approx(1)
+    # label confined to the title bar
+    assert float(_cell(sw, "BottomMargin")) == pytest.approx((80 - 23 + 2) / S)
+    lane = _by_text(page, "Lane")  # horizontal=0: title column on the left, text rotated
+    assert float(_cell(lane, "TxtAngle")) == pytest.approx(math.pi / 2)
+    assert float(_cell(lane, "TxtPinX")) == pytest.approx(23 / 2 / S)
+    assert float(_cell(lane, "TxtWidth")) == pytest.approx(80 / S)
+
+
 def test_rectangle_cells():
     page, _, _ = _convert("primitives.drawio")
     rect = _by_text(page, "Rectangle")

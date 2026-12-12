@@ -21,7 +21,7 @@ pytestmark = pytest.mark.render
 # draw.io's VSDX importer ignores text block offsets (outside labels, flips); LibreOffice
 # ignores Rounding and renders small pages at low resolution.
 SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
-    "primitives.drawio": (0.85, 0.93),
+    "primitives.drawio": (0.87, 0.93),
     "styles.drawio": (0.70, 0.92),
     "text.drawio": (0.87, 0.75),
     "transform.drawio": (0.90, 0.60),
@@ -29,7 +29,7 @@ SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
     "group.drawio": (0.85, 0.95),
     # LibreOffice draws Visio arrowheads larger than draw.io's markers
     "edge-basic.drawio": (0.80, 0.95),
-    "edges-routes.drawio": (0.92, 0.95),
+    "edges-routes.drawio": (0.94, 0.97),
     "edges-style.drawio": (0.70, 0.95),
 }
 BLANK_EXPECTED = ["empty.drawio", "empty-diagram-element.drawio"]

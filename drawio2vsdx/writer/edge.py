@@ -328,6 +328,10 @@ def build_connector(
         cell(shape, "ConLineJumpCode", 1)  # never: draw.io draws no jumps
 
     # line, arrows
+    if is_true(style, "flowAnimation"):
+        # draw.io animates a dashed stroke; Visio has no animation: keep the dashes
+        style = {**style, "dashed": "1"}
+        notes.append("flow animation written as a dashed line (Visio does not animate lines)")
     line_cells(shape, style, s)
     if is_true(style, "rounded") and not curved and len(pts) > 2:
         cell(shape, "Rounding", get_float(style, "arcSize", LINE_ARCSIZE) / 2 / s)
@@ -340,8 +344,6 @@ def build_connector(
         cell(shape, f"{cname}ArrowSize", arrow_size(get_float(style, f"{key}Size", DEFAULT_MARKERSIZE)))
     cell(shape, "FillPattern", 0)
     shadow_cells(shape, style)
-    if is_true(style, "flowAnimation"):
-        notes.append("flow animation dropped")
 
     # main label: the connector's own text
     text_el = None

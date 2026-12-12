@@ -320,6 +320,42 @@ def svg_with_content(xml: str) -> str:
     )
 
 
+# --- stage 5: data, links, tooltips, placeholders ----------------------------------------------
+def _obj(cid: str, attrs: str, style: str, x: int, y: int, w: int = 120, h: int = 50, parent: str = "1") -> str:
+    return (
+        f'<object id="{cid}" {attrs}><mxCell style="{style}" vertex="1" parent="{parent}">'
+        f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell></object>'
+    )
+
+
+_BOX = "rounded=0;whiteSpace=wrap;html=1;"
+DATA_MAIN = (
+    '<mxGraphModel dx="800" dy="600" grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100"><root>'
+    '<object id="0" site="Kyiv-DC1" owner="NOC"><mxCell/></object>'
+    '<object id="1" label="" rack="R12"><mxCell parent="0"/></object>'
+    # Shape Data: ordinary, Cyrillic, odd names, empty value
+    + _obj("d1", 'label="Router-1" ip="10.0.0.1" model="ISR4331" серійний="Ф-123" ip-address="10.0.0.2" _2nd.x="x" IP="dup" empty=""', _BOX, 40, 40)
+    # hyperlink (new window) + tooltip
+    + _obj("d2", 'label="Docs" link="https://example.com/device?id=1&amp;x=2" linkTarget="_blank" tooltip="Open the device page"', _BOX, 220, 40)
+    # link to the other page
+    + _obj("d3", 'label="To page 2" link="data:page/id,data-p2"', _BOX, 400, 40)
+    # draw.io action link: not supported
+    + _obj("d4", 'label="Toggle" link="data:action/json,{&quot;actions&quot;:[{&quot;toggle&quot;:{&quot;cells&quot;:[&quot;d1&quot;]}}]}"', _BOX, 580, 40)
+    # placeholders: own data, container data, layer data, page data, globals; tooltip too
+    + _obj("pc", 'label="%zone%" zone="DMZ" placeholders="1"', "swimlane;html=1;startSize=24;", 40, 140, 380, 160)
+    + _obj("p1", 'label="%name% %ip%&lt;br&gt;zone %zone%, rack %rack%&lt;br&gt;%site% (%owner%)" name="FW-1" ip="10.9.9.9" placeholders="1" tooltip="%name% on %page%"', _BOX, 20, 40, 200, 70, parent="pc")
+    + _obj("p2", 'label="page %page% %pagenumber%/%pagecount% %unknown% %date{yyyy}%" placeholders="1"', _BOX, 480, 140, 220, 50)
+    + _obj("p3", 'label="ignored" placeholder="name" name="from attribute" placeholders="1"', _BOX, 480, 220, 220, 50)
+    # placeholders off: shown literally
+    + _obj("p4", 'label="%name%" name="not used"', _BOX, 480, 300, 120, 50)
+    # link inside the label
+    + _obj("p5", 'label="see &lt;a href=&quot;https://example.org/wiki&quot;&gt;wiki&lt;/a&gt;"', _BOX, 40, 340, 160, 50)
+    # data on an edge
+    + '<object id="de" label="" vlan="10" speed="10G"><mxCell style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="d1" target="d2"><mxGeometry relative="1" as="geometry"/></mxCell></object>'
+    + "</root></mxGraphModel>"
+)
+DATA_P2 = model(_obj("q1", 'label="Back" link="data:page/id,data-p1" tooltip="Back to Main"', _BOX, 40, 40))
+
 # --- stage 4: icons ------------------------------------------------------------------------------
 _ROUTER = "sketch=0;points=[];verticalLabelPosition=bottom;html=1;verticalAlign=top;aspect=fixed;align=center;pointerEvents=1;shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;"
 _SWITCH = "sketch=0;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.cisco19.rect;prIcon=l2_switch;fillColor=#005073;strokeColor=#FFFFFF;"
@@ -443,6 +479,7 @@ FIXTURES: dict[str, str | bytes] = {
         ("s4", "Layers", LAYERS_PAGE),
         ("s5", "Background", BACKGROUND_PAGE),
     ),
+    "data.drawio": mxfile(("data-p1", "Main", DATA_MAIN), ("data-p2", "Second page", DATA_P2)),
     "icons.drawio": mxfile(("p1", "Icons", model(ICONS_PAGE))),
     "cyrillic.drawio": mxfile(("p1", "Сторінка 1", model(RECT.replace('value="Box"', 'value="Комутатор ядра"')))),
 }

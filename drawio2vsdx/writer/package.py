@@ -22,6 +22,7 @@ from ..ir import CellKind, Document
 from ..reader.style import parse_color
 from ..report import Report
 from .content import build_page_contents, edge_extents, layer_names, uses_layers
+from .data import add_data
 from .edge import plan_edges
 from .page import DEFAULT_SCALE, build_page_sheet, compute_layout
 from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_IMAGE, REL_PAGE, REL_PAGES, cell, to_bytes, v
@@ -121,6 +122,7 @@ def write_vsdx(
     backgrounds = [i for i, page in enumerate(doc.pages) if _background_color(page)]
     names = unique_page_names([p.name for p in doc.pages] + [f"Background-{doc.pages[i].name or i + 1}" for i in backgrounds])
     bg_ids = {i: len(doc.pages) + k for k, i in enumerate(backgrounds)}
+    page_names = {p.id: n for p, n in zip(doc.pages, names)}
     layouts = []
     for i, page in enumerate(doc.pages, start=1):
         plans, edge_notes = plan_edges(page)
@@ -129,14 +131,17 @@ def write_vsdx(
         layers = None
         if uses_layers(page):
             layers = [(n, ly.visible, ly.locked) for n, ly in zip(layer_names(page), page.layers)]
-        pe = _page_entry(pages_root, pages_rels, ct, pages_dir, i, names[i - 1], build_page_sheet(base_sheet, layout, layers))
+        sheet = build_page_sheet(base_sheet, layout, layers)
+        if page.attributes:
+            add_data(sheet, page.attributes, [], None)  # page data -> the page's Shape Data
+        pe = _page_entry(pages_root, pages_rels, ct, pages_dir, i, names[i - 1], sheet)
         if i - 1 in bg_ids:
             pe.set("BackPage", str(bg_ids[i - 1]))
         ids: dict[str, int] = {}
         page_icons = {cid: icon for (pi, cid), icon in icons.items() if pi == i - 1}
         images: list[tuple[str, object]] = []
         parts[pages_dir + f"page{i}.xml"] = to_bytes(
-            build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids, page_icons, images)
+            build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids, page_icons, images, page_names)
         )
         if images:
             prels = etree.Element(f"{{{NS_RELS}}}Relationships", nsmap={None: NS_RELS})

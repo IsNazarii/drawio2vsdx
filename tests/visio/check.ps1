@@ -1,4 +1,4 @@
-<#
+﻿<#
 Checks .vsdx files in real Microsoft Visio (run inside the logged-on user's session by
 tests/visio/remote.py through a scheduled task: Office COM is not supported in an SSH session).
 
@@ -76,7 +76,27 @@ function Shape-Info($s) {
         foreach ($n in 'BeginX', 'BeginY', 'EndX', 'EndY') { $info[$n] = Cell $s $n }
         $info.geometry = Geometry $s
     }
+    $d = Shape-Data $s
+    if ($d.Count) { $info.data = $d }
+    $links = @(Shape-Links $s)
+    if ($links.Count) { $info.links = $links }
+    $tip = $s.CellsU('Comment').ResultStr('')
+    if ($tip) { $info.comment = $tip }
     return $info
+}
+
+# Shape Data as Visio reads it: row name -> label, value (section visSectionProp = 243)
+function Shape-Data($sheet) {
+    $d = [ordered]@{}
+    for ($r = 0; $r -lt $sheet.RowCount(243); $r++) {
+        $v = $sheet.CellsSRC(243, $r, 0)
+        $d[$v.RowNameU] = [ordered]@{ label = $sheet.CellsSRC(243, $r, 2).ResultStr(''); value = $v.ResultStr('') }
+    }
+    return $d
+}
+
+function Shape-Links($s) {
+    foreach ($h in $s.Hyperlinks) { [ordered]@{ address = $h.Address; sub_address = $h.SubAddress; description = $h.Description; new_window = [bool]$h.NewWindow } }
 }
 
 function Measure-Text($app, $s) {
@@ -193,6 +213,8 @@ try {
                 if ($page.Background) { continue }
                 $i++
                 $p = [ordered]@{ index = $i; name = $page.NameU; width = $page.PageSheet.CellsU('PageWidth').ResultIU; height = $page.PageSheet.CellsU('PageHeight').ResultIU }
+                $pd = Shape-Data $page.PageSheet
+                if ($pd.Count) { $p.data = $pd }
                 Log "page $i shapes"
                 $p.shapes = @(All-Shapes $page.Shapes | ForEach-Object { Shape-Info $_ })
                 Log "page $i connects"

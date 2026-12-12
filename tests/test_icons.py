@@ -178,3 +178,18 @@ def test_picture_matches_drawio_render(tmp_path, drawio):
     )
     ref = tools.drawio_export(drawio, src, tmp_path / "ref.png", extra=["-s", "3", "-t"])
     assert ssim(ref, pic) > 0.9
+
+
+def test_committed_cache_gives_pictures_without_drawio(tmp_path):
+    """tests/fixtures/icon-cache (make_icon_cache.py) covers every fixture icon: with it,
+    no draw.io is needed (brief §2.3: the Windows CI job converts the fixtures this way).
+    A failure here means the cache is stale: run tests/fixtures/make_icon_cache.py."""
+    import shutil
+
+    cache = tmp_path / "cache"
+    shutil.copytree(FEATURES.parent / "icon-cache", cache)
+    out, zf, _, report = _convert(tmp_path, drawio=None, icon_cache=cache)
+    codes = {e.code for e in report.entries}
+    assert "icons-not-rendered" not in codes and "shape-placeholder" not in codes
+    assert sum(1 for n in zf.namelist() if n.startswith("visio/media/")) == 5
+    assert check_vsdx(out) == []

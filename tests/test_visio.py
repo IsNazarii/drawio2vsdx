@@ -25,7 +25,7 @@ from conftest import all_fixtures
 pytestmark = pytest.mark.visio
 
 ROOT = Path(__file__).resolve().parent.parent
-CHECKS = ("opened", "unchanged", "glue", "drag", "text")
+CHECKS = ("opened", "unchanged", "glue", "drag", "text", "data")
 # fixture -> minimal SSIM of Visio's render against draw.io's (measured minus a margin)
 SSIM_VISIO: dict[str, float] = {
     "edge-basic.vsdx": 0.93,
@@ -39,6 +39,7 @@ SSIM_VISIO: dict[str, float] = {
     "one-page.vsdx": 0.86,
     "ring-censored.vsdx": 0.97,  # with stage 4 icons: 0.991
     "icons.vsdx": 0.80,
+    "data.vsdx": 0.85,  # measured 0.944 / 0.898
     # pages: groups, containers, table, layers (hidden layer widens the Visio page), background
     "structure.vsdx": 0.65,
 }

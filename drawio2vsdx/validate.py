@@ -164,9 +164,10 @@ def _check_shape(shape: etree._Element) -> list[str]:
         if key in sections:
             problems.append(f"duplicate section {key}")
         sections.add(key)
-        ixs = [r.get("IX") for r in sec.iterchildren(f"{_V}Row")]
-        if len(ixs) != len(set(ixs)):
-            problems.append(f"section {key}: duplicate Row IX")
+        # rows are indexed (IX) or, in named sections (Property, User, Hyperlink…), named (N)
+        ids = [(r.get("N") or "").lower() or r.get("IX") for r in sec.iterchildren(f"{_V}Row")]
+        if len(ids) != len(set(ids)):
+            problems.append(f"section {key}: duplicate Row IX/N")
         rank = 0
         for child in sec:
             if isinstance(child.tag, str) and etree.QName(child).localname == "Cell" and rank:
@@ -175,7 +176,7 @@ def _check_shape(shape: etree._Element) -> list[str]:
             if isinstance(child.tag, str) and etree.QName(child).localname == "Row":
                 rank = 1
         if sec.get("N") in ("Character", "Paragraph"):
-            rows[sec.get("N")] = set(ixs)
+            rows[sec.get("N")] = {r.get("IX") for r in sec.iterchildren(f"{_V}Row")}
     text = shape.find(f"{_V}Text")
     if text is not None:
         for marker, sec_name in (("cp", "Character"), ("pp", "Paragraph")):

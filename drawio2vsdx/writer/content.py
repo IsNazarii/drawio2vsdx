@@ -22,8 +22,10 @@ from lxml import etree
 from ..ir import Cell, CellKind, Page, Rect
 from ..mapping.geometry import PathBuilder, ShapeGeometry
 from ..mapping.primitives import build_geometry, shape_name, table_lines
+from ..reader.label import label_links
 from ..reader.style import parse_color, style_names
 from ..report import Level, Report
+from .data import Link, add_data, resolve_link
 from .edge import (
     ConnectionPoints,
     EdgeLabel,
@@ -69,6 +71,8 @@ class _Writer:
         self.edge_notes = edge_notes
         self.reroute = reroute
         self.next_id = 1
+        self.page_names: dict[str, str] = {}  # draw.io page id -> Visio page name (links)
+        self.group_ids: dict[str, int] = {}  # cell id -> its Visio group's ID
         self.shapes = etree.Element(v("Shapes"))
         self.vertex_shapes: dict[str, etree._Element] = {}  # cell id -> shape
         self.vertex_ids: dict[str, int] = {}  # cell id -> Visio shape ID
@@ -148,6 +152,7 @@ class _Writer:
         cell(g, "ObjType", 8)  # as Visio's groups; 1 when glued (finish)
         self.layer_member(g, c)
         self.shape_ids[c.id] = gid
+        self.group_ids[c.id] = gid  # Shape Data, links, tooltip go on the group (selected first)
         inner = etree.SubElement(g, v("Shapes"))
         sub = PageLayout(scale=s, origin_x=frame.x, origin_y=frame.y, width_in=gw, height_in=gh)
         if _is_invisible_group(c):
@@ -378,6 +383,31 @@ class _Writer:
             else:
                 obj.set("V", "1")
         self.connection_points.apply(self.vertex_shapes, self.page, self.layout.scale)
+        self.user_data()
+
+    def user_data(self) -> None:
+        """Shape Data, hyperlinks and screen tips on the shape that stands for each cell
+        (the Visio group for groups and containers, the connector for edges)."""
+        by_id = {int(s.get("ID")): s for s in self.shapes.iter(v("Shape"))}
+        for cid, sid in self.shape_ids.items():
+            c = self.page.cells.get(cid)
+            shape = by_id.get(self.group_ids.get(cid, sid))
+            if c is None or shape is None:
+                continue
+            links: list[Link] = []
+            hrefs = ([c.link] if c.link else []) + label_links(c.value, c.style)
+            for i, href in enumerate(hrefs):
+                link, why = resolve_link(href, self.page_names)
+                if link is None:
+                    if why:
+                        self.note(Level.UNSUPPORTED, "link", f"{why}: not written", cid)
+                    continue
+                link.new_window = i == 0 and c.link is not None and c.link_target == "_blank"
+                links.append(link)
+                if i > 0 or c.link is None:
+                    self.note(Level.APPROX, "label-link", "link inside the label written as a hyperlink of the whole shape", cid)
+            if c.attributes or links or c.tooltip:
+                add_data(shape, c.attributes, links, c.tooltip)
 
 
 def uses_layers(page: Page) -> bool:
@@ -445,10 +475,12 @@ def build_page_contents(
     shape_ids: dict[str, int] | None = None,
     icons: dict | None = None,
     images: list | None = None,
+    page_names: dict[str, str] | None = None,
 ) -> etree._Element:
     """``shape_ids``, when given, receives draw.io cell id -> Visio shape ID (tests, tools).
     ``icons``: cell id -> :class:`~drawio2vsdx.icons.Icon` for shapes drawn as pictures;
-    ``images`` receives (relationship id, Icon) for the page's ``.rels``."""
+    ``images`` receives (relationship id, Icon) for the page's ``.rels``;
+    ``page_names``: draw.io page id -> Visio page name, for links to pages."""
     if plans is None:
         from .edge import plan_edges
 
@@ -457,6 +489,7 @@ def build_page_contents(
     root.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     w = _Writer(page, layout, report, plans, edge_notes or {}, reroute)
     w.icons = icons or {}
+    w.page_names = page_names if page_names is not None else {page.id: page.name}
     for cid in page.top_level:
         w.visit(cid, w.shapes, layout)
     w.finish()

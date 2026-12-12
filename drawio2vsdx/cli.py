@@ -11,7 +11,7 @@ from . import __version__
 from ._console import utf8_stdio
 from .convert import ConversionError, ConvertOptions, convert
 from .reader.decode import DecodeError
-from .report import Level, Report
+from .report import Level, Report, group
 from .writer.package import WriteOptions
 from .writer.page import DEFAULT_SCALE
 
@@ -50,7 +50,9 @@ def _output_for(src: Path, root: Path, out: Path | None, many: bool) -> Path:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="drawio2vsdx", description="Convert draw.io diagrams to Visio .vsdx")
-    p.add_argument("input", type=Path, help=".drawio/.xml/.drawio.svg/.drawio.png file or a folder")
+    p.add_argument(
+        "input", type=Path, nargs="+", help=".drawio/.xml/.drawio.svg/.drawio.png files or folders (Explorer's Send To passes several)"
+    )
     p.add_argument("-o", "--output", type=Path, help=".vsdx file or output folder")
     p.add_argument("-r", "--recursive", action="store_true", help="process folders recursively")
     p.add_argument("--pages", default="all", help="all | 1,3 | 2-4 | page name (default: all)")
@@ -71,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--drawio", type=Path, help="path to draw.io Desktop (default: DRAWIO_PATH, PATH, usual install places)")
     p.add_argument("--icon-cache", type=Path, help="folder for rendered icon pictures (default: user cache folder)")
     p.add_argument("--no-icon-cache", action="store_true", help="always render icons again")
-    p.add_argument("--icon-scale", type=float, default=3.0, help="icon picture resolution, pixels per draw.io pixel (default 3)")
+    p.add_argument("--dpi", type=float, default=288, help="icon picture resolution (default 288: sharp when zoomed to 300%%)")
     p.add_argument("--fetch-images", action="store_true", help="let draw.io download http(s) images (default: placeholder)")
     p.add_argument("--template", type=Path, help="blank .vsdx saved by Visio to use as package template")
     p.add_argument("--report", type=Path, help="write a report (.json or .md) of simplified/lost elements")
@@ -90,13 +92,23 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=level, format="%(message)s")
 
     report = Report()
-    try:
-        inputs = _collect_inputs(args.input, args.recursive)
-    except FileNotFoundError as exc:
-        log.error("error: %s", exc)
+    jobs: list[tuple[Path, Path]] = []  # (input file, the argument it came from)
+    for arg in args.input:
+        try:
+            found = _collect_inputs(arg, args.recursive)
+        except FileNotFoundError as exc:
+            log.error("error: %s", exc)
+            return EXIT_ERROR
+        if not found and arg.is_dir():
+            log.error("error: no draw.io files found in %s", arg)
+        jobs += [(f, arg) for f in found]
+    if not jobs:
+        if not any(a.is_dir() for a in args.input):
+            log.error("error: no draw.io files given")
         return EXIT_ERROR
-    if not inputs:
-        log.error("error: no draw.io files found in %s", args.input)
+    many = len(jobs) > 1 or any(a.is_dir() for a in args.input)
+    if args.output is not None and many and args.output.suffix.lower() == ".vsdx":
+        log.error("error: several inputs need an output folder, not %s", args.output)
         return EXIT_ERROR
 
     options = ConvertOptions(
@@ -110,14 +122,14 @@ def main(argv: list[str] | None = None) -> int:
             drawio=args.drawio,
             icon_cache=args.icon_cache,
             use_icon_cache=not args.no_icon_cache,
-            icon_scale=args.icon_scale,
+            icon_scale=max(args.dpi, 24) / 96,  # draw.io pixel = 1/96 inch at 100 %
             fetch_images=args.fetch_images,
         ),
     )
     failed = 0
     used: dict[Path, Path] = {}
-    for src in inputs:
-        dst = _output_for(src, args.input, args.output, many=len(inputs) > 1 or args.input.is_dir())
+    for src, root in jobs:
+        dst = _output_for(src, root, args.output, many=many)
         report.file = str(src)
         key = dst.resolve()
         if key in used:
@@ -147,9 +159,20 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
             continue
         log.info("%s -> %s", src, dst)
-        for e in new:
-            log.log(logging.WARNING if e.level != Level.INFO else logging.DEBUG, "  %s [%s] %s%s%s", e.level.value, e.code,
-                    f"page '{e.page}' " if e.page else "", f"cell {e.cell}: " if e.cell else "", e.message)
+        if args.verbose:
+            for e in new:
+                log.log(logging.WARNING if e.level != Level.INFO else logging.DEBUG, "  %s [%s] %s%s%s", e.level.value, e.code,
+                        f"page '{e.page}' " if e.page else "", f"cell {e.cell}: " if e.cell else "", e.message)
+        else:
+            for g in group(new):
+                if g.level == Level.INFO:
+                    continue
+                cells = g.cells
+                where = ""
+                if cells:
+                    where = f" (cell{'s' if len(cells) > 1 else ''} {', '.join(cells[:3])}{', …' if len(cells) > 3 else ''})"
+                count = f"{len(g.entries)}× " if len(g.entries) > 1 else ""
+                log.warning("  %s [%s] %s%s%s", g.level.value, g.code, count, g.message, where)
 
     if args.report:
         report.write(args.report)

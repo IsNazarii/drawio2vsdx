@@ -262,3 +262,25 @@ def parse_label(value: str | None, style: dict[str, str]) -> list[TextParagraph]
 
 def plain_text(paragraphs: list[TextParagraph]) -> str:
     return "\n".join(p.text for p in paragraphs)
+
+
+class _LinkParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.links: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href")
+            if href and href not in self.links:
+                self.links.append(href)
+
+
+def label_links(value: str | None, style: dict[str, str]) -> list[str]:
+    """``href`` of ``<a>`` elements in an HTML label, in order, without repeats."""
+    if not value or style.get("html") != "1" or "<a" not in value.lower():
+        return []
+    p = _LinkParser()
+    p.feed(value)
+    p.close()
+    return p.links

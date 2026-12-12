@@ -95,8 +95,13 @@ class Cell:
     source_point: Point | None = None  # absolute
     target_point: Point | None = None  # absolute
     points: list[Point] = field(default_factory=list)  # absolute waypoints
-    # Data from <object>/<UserObject> wrappers (label excluded).
+    # Data from <object>/<UserObject> wrappers (label, link, tooltip, placeholders excluded).
     attributes: dict[str, str] = field(default_factory=dict)
+    link: str | None = None  # wrapper "link": URL, data:page/id,<page id> or data:action/json,...
+    link_target: str | None = None  # wrapper "linkTarget" (_blank: new window)
+    tooltip: str | None = None
+    placeholders: bool = False  # wrapper placeholders="1": %name% in label and tooltip
+    placeholder: str | None = None  # wrapper "placeholder": label is the value of that attribute
     visible: bool = True
     collapsed: bool = False
     children: list[str] = field(default_factory=list)  # ids, z-order
@@ -108,6 +113,7 @@ class Layer:
     name: str
     visible: bool = True
     locked: bool = False
+    attributes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -118,6 +124,7 @@ class Page:
     page_width: float = 850.0
     page_height: float = 1100.0
     background: str | None = None
+    attributes: dict[str, str] = field(default_factory=dict)  # data of the root cell (page data)
     layers: list[Layer] = field(default_factory=list)
     cells: dict[str, Cell] = field(default_factory=dict)  # insertion order == document order
     top_level: list[str] = field(default_factory=list)  # ids of layer children, z-order

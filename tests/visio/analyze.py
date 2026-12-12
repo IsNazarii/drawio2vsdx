@@ -27,6 +27,34 @@ class Written:
     geometry: list[tuple[float, float]] = field(default_factory=list)  # first Geometry section X/Y
     oned: bool = False
     text: str = ""
+    data: dict[str, dict[str, str]] = field(default_factory=dict)  # row name -> label, value
+    links: list[dict[str, str]] = field(default_factory=list)
+    comment: str = ""
+
+
+def _data_of(sheet: etree._Element) -> dict[str, dict[str, str]]:
+    out = {}
+    for sec in sheet.findall(f"{NS}Section[@N='Property']"):
+        for row in sec.findall(f"{NS}Row"):
+            vals = {c.get("N"): c.get("V") or "" for c in row.findall(f"{NS}Cell")}
+            out[row.get("N")] = {"label": vals.get("Label", ""), "value": vals.get("Value", "")}
+    return out
+
+
+def _links_of(sheet: etree._Element) -> list[dict[str, str]]:
+    out = []
+    for sec in sheet.findall(f"{NS}Section[@N='Hyperlink']"):
+        for row in sec.findall(f"{NS}Row"):
+            vals = {c.get("N"): c.get("V") or "" for c in row.findall(f"{NS}Cell")}
+            out.append({"address": vals.get("Address", ""), "sub_address": vals.get("SubAddress", ""), "description": vals.get("Description", ""), "new_window": vals.get("NewWindow") == "1"})
+    return out
+
+
+def written_page_data(vsdx: Path) -> list[dict[str, dict[str, str]]]:
+    """Shape Data of every foreground page sheet, in document order."""
+    with zipfile.ZipFile(vsdx) as zf:
+        pages = etree.fromstring(zf.read("visio/pages/pages.xml"))
+    return [_data_of(pe.find(f"{NS}PageSheet")) for pe in pages.iter(f"{NS}Page") if pe.get("Background") != "1"]
 
 
 def page_roots(vsdx: Path) -> list[etree._Element]:
@@ -67,6 +95,10 @@ def written_pages(vsdx: Path) -> list[dict[int, Written]]:
                             w.geometry.append((float(vals["X"]), float(vals["Y"])))
                 t = sh.find(f"{NS}Text")
                 w.text = "".join(t.itertext()) if t is not None else ""
+                w.data = _data_of(sh)
+                w.links = _links_of(sh)
+                com = sh.find(f"{NS}Cell[@N='Comment']")
+                w.comment = com.get("V") if com is not None else ""
                 shapes[w.id] = w
             out.append(shapes)
     return out
@@ -221,12 +253,33 @@ def convert_case(source: Path, out_dir: Path, name: str | None = None) -> Case:
     return Case(source, vsdx, ids, nowrap)
 
 
+def check_data(res: dict, vsdx: Path) -> list[str]:
+    """Visio reads back the Shape Data, hyperlinks and screen tips we wrote, unchanged."""
+    probs = []
+    for page, written, pdata in zip(res.get("pages") or [], written_pages(vsdx), written_page_data(vsdx), strict=False):
+        if (page.get("data") or {}) != pdata:
+            probs.append(f"page {page['index']}: page Shape Data {page.get('data')} != written {pdata}")
+        got = {s["id"]: s for s in page["shapes"]}
+        for sid, w in written.items():
+            s = got.get(sid)
+            if s is None:
+                continue
+            if (s.get("data") or {}) != w.data:
+                probs.append(f"page {page['index']} shape {sid}: Shape Data {s.get('data')} != written {w.data}")
+            if (s.get("links") or []) != w.links:
+                probs.append(f"page {page['index']} shape {sid}: hyperlinks {s.get('links')} != written {w.links}")
+            if (s.get("comment") or "") != w.comment:
+                probs.append(f"page {page['index']} shape {sid}: screen tip {s.get('comment')!r} != written {w.comment!r}")
+    return probs
+
+
 CHECKS = {
     "opened": lambda r, c: check_opened(r),
     "unchanged": lambda r, c: check_unchanged(r, c.vsdx),
     "glue": lambda r, c: check_glue(r, c.vsdx),
     "drag": lambda r, c: check_drag(r),
     "text": check_text_fits,
+    "data": lambda r, c: check_data(r, c.vsdx),
 }
 
 

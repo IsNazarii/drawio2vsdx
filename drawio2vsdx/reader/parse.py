@@ -6,6 +6,8 @@ resolves relative coordinates (groups, containers) into absolute page coordinate
 
 from __future__ import annotations
 
+import re
+from html import escape as html_escape
 from pathlib import Path
 
 from lxml import etree
@@ -17,7 +19,13 @@ from .style import is_true, parse_style, resolve_style
 
 WRAPPER_TAGS = ("object", "UserObject")
 # Wrapper attributes that are not user data.
-_WRAPPER_RESERVED = {"id", "label", "placeholders"}
+_WRAPPER_RESERVED = {"id", "label", "placeholders", "placeholder", "link", "linkTarget", "tooltip"}
+
+
+def _user_data(wrapper: etree._Element | None) -> dict[str, str]:
+    if wrapper is None:
+        return {}
+    return {k: v for k, v in wrapper.attrib.items() if k not in _WRAPPER_RESERVED}
 
 
 def _f(elem: etree._Element | None, name: str, default: float = 0.0) -> float:
@@ -71,6 +79,7 @@ def parse_model(raw: RawDiagram) -> Page:
         parent = elem.get("parent")
         if root_id is None and parent is None:
             root_id = cid
+            page.attributes = _user_data(wrapper)
             continue
         style = parse_style(elem.get("style"))
         if parent == root_id:
@@ -80,6 +89,7 @@ def parse_model(raw: RawDiagram) -> Page:
                     name=(wrapper.get("label") if wrapper is not None else elem.get("value")) or "",
                     visible=elem.get("visible", "1") != "0",
                     locked=is_true(style, "locked"),
+                    attributes=_user_data(wrapper),
                 )
             )
             continue
@@ -91,14 +101,8 @@ def parse_model(raw: RawDiagram) -> Page:
         else:
             kind = CellKind.GROUP
 
-        attrs: dict[str, str] = {}
-        if wrapper is not None:
-            value = wrapper.get("label", "")
-            attrs = {k: v for k, v in wrapper.attrib.items() if k not in _WRAPPER_RESERVED}
-            if wrapper.get("placeholders") is not None:
-                attrs["placeholders"] = wrapper.get("placeholders", "")
-        else:
-            value = elem.get("value", "")
+        attrs = _user_data(wrapper)
+        value = wrapper.get("label", "") if wrapper is not None else elem.get("value", "")
 
         geo = elem.find("mxGeometry")
         raw_geo[cid] = geo
@@ -111,6 +115,11 @@ def parse_model(raw: RawDiagram) -> Page:
             style=resolve_style(style, kind == CellKind.EDGE),
             raw_style=style,
             attributes=attrs,
+            link=wrapper.get("link") if wrapper is not None else None,
+            link_target=wrapper.get("linkTarget") if wrapper is not None else None,
+            tooltip=wrapper.get("tooltip") if wrapper is not None else None,
+            placeholders=wrapper is not None and wrapper.get("placeholders") == "1",
+            placeholder=wrapper.get("placeholder") if wrapper is not None else None,
             visible=elem.get("visible", "1") != "0",
             collapsed=elem.get("collapsed") == "1",
             source_id=elem.get("source"),
@@ -233,4 +242,67 @@ def parse_file(path: Path) -> Document:
     doc = Document(source_path=str(path))
     for raw in load_diagrams(Path(path)):
         doc.pages.append(parse_model(raw))
+    apply_placeholders(doc)
     return doc
+
+
+_PLACEHOLDER = re.compile(r"%(date\{.*?\}|[^%^{^}^ ^\"^ '^=^;]+)%")
+
+
+def apply_placeholders(doc: Document) -> None:
+    """Resolve ``%name%`` in labels and tooltips of cells with ``placeholders="1"``, as
+    draw.io's ``Graph.replacePlaceholders`` does: the cell's own data, then its ancestors'
+    (containers, layer, page data), then the global variables (page, pagenumber, pagecount,
+    filename). Dates and times stay as they are (draw.io shows the viewing time).
+    A ``placeholder`` attribute makes the label the value of that attribute."""
+    filename = Path(doc.source_path).name if doc.source_path else ""
+    for index, page in enumerate(doc.pages, 1):
+        globals_ = {"page": page.name, "pagenumber": str(index), "pagecount": str(len(doc.pages)), "filename": filename}
+        _page_placeholders(page, globals_)
+
+
+def _lookup(page: Page, layers: dict[str, Layer], cell: Cell, name: str) -> str | None:
+    """Value of attribute ``name`` on the cell or its nearest ancestor (layer, page data)."""
+    cur: Cell | None = cell
+    seen = 0
+    while cur is not None and seen < 200:
+        if name in cur.attributes:
+            return cur.attributes[name]
+        parent = cur.parent_id or ""
+        if parent in layers:
+            if name in layers[parent].attributes:
+                return layers[parent].attributes[name]
+            break
+        cur = page.cells.get(parent)
+        seen += 1
+    return page.attributes.get(name)
+
+
+def _page_placeholders(page: Page, globals_: dict[str, str]) -> None:
+    layers = {ly.id: ly for ly in page.layers}
+
+    def replace(cell: Cell, text: str, html: bool) -> str:
+        def one(m: re.Match) -> str:
+            name = m.group(1)
+            if name in ("label", "tooltip") or name.startswith("date{"):
+                return m.group(0)
+            val = cell.id if name == "id" else _lookup(page, layers, cell, name)
+            if val is None:
+                val = globals_.get(name)
+            if val is None:
+                return m.group(0)
+            return html_escape(val) if html else val
+
+        return _PLACEHOLDER.sub(one, text)
+
+    for cell in page.cells.values():
+        html = cell.style.get("html") == "1"
+        if cell.placeholders and cell.placeholder:
+            val = _lookup(page, layers, cell, cell.placeholder) or ""
+            cell.value = html_escape(val) if html else val
+            cell.label = parse_label(cell.value, cell.style)
+        elif cell.placeholders and "%" in cell.value:
+            cell.value = replace(cell, cell.value, html)
+            cell.label = parse_label(cell.value, cell.style)
+        if cell.placeholders and cell.tooltip and "%" in cell.tooltip:
+            cell.tooltip = replace(cell, cell.tooltip, False)

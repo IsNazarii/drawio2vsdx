@@ -190,3 +190,26 @@ def test_background_page(structure):
     assert rect.find("v:Cell[@N='Width']", NS).get("F") == "ThePage!PageWidth"
     # pages without a colour get no background page
     assert sum(1 for p, _ in pages.values() if p.get("Background") == "1") == 1
+
+
+def test_swimlane_body_colour(tmp_path):
+    """fillColor=none + swimlaneFillColor: the lane body is filled, the title is not
+    (draw.io business/swimlane template)."""
+    import zipfile
+
+    from lxml import etree
+    from make_fixtures import model, mxfile, vx
+
+    from drawio2vsdx.convert import ConvertOptions, convert
+
+    src = tmp_path / "lane.drawio"
+    src.write_text(mxfile(("p", "p", model(vx("ln", "Lane", "swimlane;html=1;fillColor=none;swimlaneFillColor=#BAC8D3;startSize=30;", 0, 0, 160, 400)))), encoding="utf-8")
+    out = tmp_path / "lane.vsdx"
+    convert(src, out, ConvertOptions())
+    ns = {"v": "http://schemas.microsoft.com/office/visio/2012/main"}
+    shape = etree.fromstring(zipfile.ZipFile(out).read("visio/pages/page1.xml")).find(".//v:Shape", ns)
+    assert shape.find("v:Cell[@N='FillForegnd']", ns).get("V").upper() == "#BAC8D3"
+    head, body = shape.findall("v:Section[@N='Geometry']", ns)[:2]
+    assert head.find("v:Cell[@N='NoFill']", ns).get("V") == "1"
+    nofill = body.find("v:Cell[@N='NoFill']", ns)
+    assert nofill is None or nofill.get("V") == "0"

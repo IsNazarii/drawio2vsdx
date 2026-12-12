@@ -121,15 +121,18 @@ def swimlane(style, w, h):
     """
     horizontal = style.get("horizontal", "1") not in ("0", "false")
     size = max(0.0, get_float(style, "startSize", 40))
+    head_fill = style.get("swimlaneHeadFill") != "0"  # writer: unfilled title, coloured body
     b = PathBuilder()
     if horizontal:
         f = min(size, h)
-        b.rect(0, 0, w, f).fill_and_stroke()
+        b.rect(0, 0, w, f)
+        b.fill_and_stroke() if head_fill else b.stroke()
         if f < h:
             b.begin().move_to(0, f).line_to(0, h).line_to(w, h).line_to(w, f)
     else:
         f = min(size, w)
-        b.rect(0, 0, f, h).fill_and_stroke()
+        b.rect(0, 0, f, h)
+        b.fill_and_stroke() if head_fill else b.stroke()
         if f < w:
             b.begin().move_to(f, 0).line_to(w, 0).line_to(w, h).line_to(f, h)
     if (horizontal and f < h) or (not horizontal and f < w):

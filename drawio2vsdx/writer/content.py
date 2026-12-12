@@ -229,6 +229,8 @@ class _Writer:
         if icon is not None:
             self.picture(c, icon, into, layout)
             return
+        if shape_name(c.style) == "swimlane":
+            c = self.swimlane_colours(c)
         geo = build_geometry(c.style, g.width, g.height)
         if geo is None:
             name = shape_name(c.style)
@@ -245,6 +247,21 @@ class _Writer:
         for n in notes:
             self.note(Level.APPROX, "style", n, c.id)
 
+    def swimlane_colours(self, c: Cell) -> Cell:
+        """A Visio shape has one fill colour: a lane whose title is not filled takes the
+        body colour (``swimlaneFillColor``) as its fill and leaves the title unfilled."""
+        from dataclasses import replace
+
+        lane = parse_color(c.style.get("swimlaneFillColor"), "#FFFFFF") if c.style.get("swimlaneFillColor") not in (None, "", "none") else None
+        head = parse_color(c.style.get("fillColor"), "#FFFFFF")
+        if lane is None:
+            return c
+        if head is None:
+            return replace(c, style={**c.style, "fillColor": c.style["swimlaneFillColor"], "gradientColor": "none", "swimlaneHeadFill": "0"})
+        if head != lane:
+            self.note(Level.APPROX, "style", "swimlane body drawn in the title colour (Visio: one fill colour per shape)", c.id)
+        return c
+
     def picture(self, c: Cell, icon, into: etree._Element, layout: PageLayout) -> None:
         """A shape drawn as an embedded picture (``Type="Foreign"``, as Visio writes an
         inserted PNG); the label stays editable text of the same shape."""
@@ -255,7 +272,7 @@ class _Writer:
         b._mark(False, False)  # frame for selection and glue only
         # the picture is the drawing: no fill/line of the frame (LibreOffice ignores NoFill/NoLine)
         style = {**c.style, "shadow": "0", "fillColor": "none", "strokeColor": "none", "gradientColor": "none"}
-        shape, notes = build_shape(self.next_id, replace(c, style=style), ShapeGeometry(b.paths), layout)
+        shape, notes = build_shape(self.next_id, replace(c, style=style), ShapeGeometry(b.paths, label_margins=_picture_label_margins(c)), layout)
         shape.set("Type", "Foreign")
         s = layout.scale
         w, h, pad = g.width, g.height, icon.pad
@@ -501,6 +518,15 @@ def _member_formulas(inner: etree._Element, gid: int, gw: float, gh: float) -> N
             if el is None or not span:
                 continue
             el.set("F", f"Sheet.{gid}!{ref}*{fmt(float(el.get('V')) / span)}")
+
+
+def _picture_label_margins(c: Cell) -> tuple[float, float, float, float]:
+    """Label area of drawn shapes whose label is not centred in the whole box."""
+    if shape_name(c.style) == "umlLifeline":  # in the head (``size``, default 40)
+        from ..reader.style import get_float
+
+        return (0.0, 0.0, 0.0, max(0.0, c.geometry.height - get_float(c.style, "size", 40)))
+    return (0.0, 0.0, 0.0, 0.0)
 
 
 def _part_style(part: VectorPart) -> dict[str, str]:

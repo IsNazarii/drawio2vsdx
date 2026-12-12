@@ -2,8 +2,8 @@
 
 Convert [draw.io](https://www.drawio.com/) diagrams to Microsoft Visio `.vsdx` files that open in Visio (web and desktop) without repair prompts and stay editable.
 
-> **Status: stage 1 (shapes and text).** Converted natively: pages; basic shapes (rectangle, rounded, ellipse, rhombus, triangle, hexagon, parallelogram, trapezoid, step, card, note, process, document, cylinder, cloud, internal storage, double ellipse, line, text); fill, outline, dashes, opacity, shadow, gradients (approximated); labels incl. HTML formatting (bold/italic/underline/strike, colour, size, font, alignment, lists), outside labels, vertical text; rotation, flips and `direction`.
-> **Not yet:** connectors (stage 2), real groups/containers/layers (stage 3: children are written as separate shapes), stencil icons and images (stage 4: a dashed placeholder keeps position and label). Everything not converted natively is listed in the report. See [docs/BRIEF.md](docs/BRIEF.md) §9 for the roadmap.
+> **Status: stage 2 (connectors).** Converted natively: pages; basic shapes (rectangle, rounded, ellipse, rhombus, triangle, hexagon, parallelogram, trapezoid, step, card, note, process, document, cylinder, cloud, internal storage, double ellipse, line, text); fill, outline, dashes, opacity, shadow, gradients (approximated); labels incl. HTML formatting (bold/italic/underline/strike, colour, size, font, alignment, lists), outside labels, vertical text; rotation, flips and `direction`; connectors with the exact route draw.io draws (all edge styles, waypoints, exit/entry points), glued to shapes (connection points for exit/entry), arrows, dashes, labels along the line. `--reroute never|asneeded|freely` sets how Visio may reroute them later (default `never`).
+> **Not yet:** real groups/containers/layers (stage 3: children are written as separate shapes), stencil icons and images (stage 4: a dashed placeholder keeps position and label). Everything not converted natively is listed in the report. See [docs/BRIEF.md](docs/BRIEF.md) §9 for the roadmap.
 
 ## Install
 
@@ -29,6 +29,7 @@ drawio2vsdx INPUT [-o OUTPUT] [options]
 | `--pages` | `all` (default), `1,3`, `2-4`, or page names |
 | `--scale` | pixels per inch (default 101.6, same as draw.io's VSDX importer) |
 | `--page-size` | use draw.io page size instead of content bounds |
+| `--reroute never\|asneeded\|freely` | how Visio may reroute connectors later (default `never`: keep the draw.io route) |
 | `--template` | blank `.vsdx` saved by Visio to use as package template |
 | `--report` | write a `.json` or `.md` report of everything simplified or lost |
 | `--strict` | fail instead of warning on unsupported elements |

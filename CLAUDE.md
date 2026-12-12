@@ -17,12 +17,12 @@ Converter from draw.io (`.drawio`) to Visio (`.vsdx`). Python package + CLI, Win
 
 As of 2026-12-12:
 
-- **Stage 0 complete.** **Stage 1 implemented** (awaiting manual check): effective styles with draw.io defaults (`reader/style.py`), HTML/plain labels (`reader/label.py`), primitive geometry registry (`mapping/primitives.py`, `mapping/geometry.py`), Visio shape/text writer (`writer/shape.py`, `writer/text.py`, `writer/content.py`). Decisions D-013…D-027. Edges, groups/containers, stencils/images are reported (stages 2–4).
-- The user has **desktop Visio (licensed)**, no Visio web yet. **Template replaced** by their Visio-saved blank (D-025, `scripts/install_template.py` strips personal metadata — never commit their name). First real topology: `tests/fixtures/real/ring-censored.drawio` (git-ignored, private; network house style: `mxgraph.cisco19.rect` icons, port pills, containers, orthogonal edges with exit/entry points).
+- **Stages 0–1 done** (manual check in desktop Visio passed «на перший погляд все ок», D-022a). **Stage 2 implemented** (awaiting manual check): edge routes ported from mxGraph (`mapping/route.py`, matches draw.io's SVG paths for all 77 test edges incl. the real ring), dynamic connectors without master + glue/connection points/arrows/labels (`writer/edge.py`), `--reroute`. Decisions D-028…D-034. Groups/containers, stencils/images are still reported (stages 3–4).
+- The user has **desktop Visio (licensed)**, no Visio web. Template = their Visio-saved blank (D-025, `scripts/install_template.py` strips personal metadata — never commit their name). Real topology: `tests/fixtures/real/ring-censored.drawio` (git-ignored, private; network house style: `mxgraph.cisco19.rect` icons, port pills, containers, orthogonal edges with exit/entry points).
 - **Waiting on the user:**
-  1. Manual check in desktop Visio: `out/manual-check/stage0-empty.vsdx`, `stage0-3pages-cyrillic.vsdx`, `stage1-all.vsdx` (4 pages: Primitives, Styles, Text, Transform; compare with `stage1-all.drawio`). `out/` is git-ignored: regenerate with the CLI (`stage1-all.drawio` = the four stage-1 fixtures merged).
-  2. Reference files from brief §8: `ref-basic`…`ref-data` (the user will ask colleagues for Visio examples), more real topologies → `tests/fixtures/real/`.
-- **Next: stage 2** — connectors (route, arrows, glue, connection points, labels, reroute behaviour). Close stage-1 [VERIFY]s (D-016/017/021, LinePattern, gradient) on `ref-basic.vsdx` when it arrives.
-- Dev machine notes: Fedora (not Ubuntu); draw.io AppImages extracted in `~/tools` (current + 26.0.16), system LibreOffice; `uv` venv in `.venv`.
+  1. Manual check of stage 2 in desktop Visio: `out/manual-check/stage2-edges-routes.vsdx`, `stage2-edges-style.vsdx`, `ring-censored.vsdx` — routes as in draw.io, lines **follow shapes when dragged**, glue to connection points, arrows, labels draggable (D-030/031/032 [VERIFY]). `out/` is git-ignored: regenerate with the CLI.
+  2. Reference files from brief §8 (`ref-basic`, `ref-connectors`, …; the user asks colleagues), more real topologies → `tests/fixtures/real/`.
+- **Next: stage 3** — real Visio groups, containers (swimlane), layers. Then stage 4 (stencil icons as images).
+- Dev machine notes: Fedora (not Ubuntu); draw.io AppImages extracted in `~/tools` (current + 26.0.16), system LibreOffice; `uv` venv in `.venv`; lint with `uvx ruff check`. Route checks: draw.io's SVG export carries `data-cell-id` per edge.
 
 The user communicates in Ukrainian.

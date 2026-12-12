@@ -27,6 +27,10 @@ SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
     "transform.drawio": (0.90, 0.60),
     "one-page.drawio": (0.70, 0.95),
     "group.drawio": (0.85, 0.95),
+    # LibreOffice draws Visio arrowheads larger than draw.io's markers
+    "edge-basic.drawio": (0.80, 0.95),
+    "edges-routes.drawio": (0.92, 0.95),
+    "edges-style.drawio": (0.70, 0.95),
 }
 BLANK_EXPECTED = ["empty.drawio", "empty-diagram-element.drawio"]
 

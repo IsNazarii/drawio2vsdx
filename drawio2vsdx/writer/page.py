@@ -38,8 +38,11 @@ class PageLayout:
         return px / self.scale
 
 
-def compute_layout(page: Page, scale: float = DEFAULT_SCALE, use_page_size: bool = False) -> PageLayout:
+def compute_layout(page: Page, scale: float = DEFAULT_SCALE, use_page_size: bool = False, extra: list[Rect] | None = None) -> PageLayout:
+    """``extra``: areas the IR does not know about (computed edge routes and labels)."""
     bounds = page.content_bounds()
+    for r in extra or []:
+        bounds = r if bounds is None else bounds.union(r)
     if use_page_size or bounds is None:
         box = Rect(0, 0, page.page_width, page.page_height)
         if bounds is not None:

@@ -237,7 +237,7 @@ def text_block(
 
     if horizontal and style.get("whiteSpace") != "wrap" and paragraphs:
         tw, _ = estimate_size(paragraphs, base_format(style))
-        need = tw + margins[0] + margins[2] + 2  # +2px slack
+        need = tw * 1.1 + margins[0] + margins[2] + 2  # estimate is rough: 10% + 2px slack
         if need > bw:
             align = style.get("align", "center")
             if align in ("left", "start"):

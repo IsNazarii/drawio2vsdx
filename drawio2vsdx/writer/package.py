@@ -20,7 +20,8 @@ from lxml import etree
 
 from ..ir import Document
 from ..report import Report
-from .content import build_page_contents
+from .content import build_page_contents, edge_extents
+from .edge import plan_edges
 from .page import DEFAULT_SCALE, build_page_sheet, compute_layout
 from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_PAGE, REL_PAGES, to_bytes, v
 
@@ -33,6 +34,7 @@ class WriteOptions:
     scale: float = DEFAULT_SCALE
     use_page_size: bool = False
     template: Path | None = None
+    reroute: str = "never"  # never | asneeded | freely (Visio ConFixedCode)
 
 
 @dataclass
@@ -101,7 +103,8 @@ def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | No
 
     names = unique_page_names([p.name for p in doc.pages])
     for i, page in enumerate(doc.pages, start=1):
-        layout = compute_layout(page, options.scale, options.use_page_size)
+        plans, edge_notes = plan_edges(page)
+        layout = compute_layout(page, options.scale, options.use_page_size, edge_extents(plans, page))
         fname = f"page{i}.xml"
         rid = f"rId{i}"
         name = names[i - 1]
@@ -110,7 +113,7 @@ def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | No
         etree.SubElement(pe, v("Rel")).set(f"{{{NS_R}}}id", rid)
         etree.SubElement(pages_rels, f"{{{NS_RELS}}}Relationship", Id=rid, Type=REL_PAGE, Target=fname)
 
-        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout, report))
+        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout, report, plans, edge_notes, options.reroute))
         etree.SubElement(ct, f"{{{NS_CT}}}Override", PartName="/" + pages_dir + fname, ContentType=CT_PAGE)
 
     parts[pages_part] = to_bytes(pages_root)

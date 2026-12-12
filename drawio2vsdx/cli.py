@@ -56,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pages", default="all", help="all | 1,3 | 2-4 | page name (default: all)")
     p.add_argument("--scale", type=float, default=DEFAULT_SCALE, help=f"pixels per inch (default {DEFAULT_SCALE:g})")
     p.add_argument("--page-size", action="store_true", help="use draw.io pageWidth/pageHeight instead of content bounds")
+    p.add_argument(
+        "--reroute",
+        choices=("never", "asneeded", "freely"),
+        default="never",
+        help="how Visio may reroute connectors later (default: never; the draw.io route is kept)",
+    )
     p.add_argument("--template", type=Path, help="blank .vsdx saved by Visio to use as package template")
     p.add_argument("--report", type=Path, help="write a report (.json or .md) of simplified/lost elements")
     p.add_argument("--strict", action="store_true", help="fail on unsupported elements instead of warning")
@@ -84,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
     options = ConvertOptions(
         pages=args.pages,
-        write=WriteOptions(scale=args.scale, use_page_size=args.page_size, template=args.template),
+        write=WriteOptions(scale=args.scale, use_page_size=args.page_size, template=args.template, reroute=args.reroute),
     )
     failed = 0
     used: dict[Path, Path] = {}

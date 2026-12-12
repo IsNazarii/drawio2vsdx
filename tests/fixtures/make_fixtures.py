@@ -155,6 +155,121 @@ EDGE = (
     + '<mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>'
 )
 
+
+def ed(cid: str, style: str, src: str | None = None, trg: str | None = None, value: str = "", points=(), sp=None, tp=None, parent: str = "1", extra: str = "") -> str:
+    """An edge cell. points/sp/tp are (x, y) tuples (waypoints, dangling ends)."""
+    from xml.sax.saxutils import quoteattr
+
+    attrs = "".join(f' {k}="{v}"' for k, v in (("source", src), ("target", trg)) if v)
+    inner = "".join(f'<mxPoint x="{x}" y="{y}" as="{a}"/>' for a, pt in (("sourcePoint", sp), ("targetPoint", tp)) if pt for x, y in [pt])
+    if points:
+        inner += "<Array as=\"points\">" + "".join(f'<mxPoint x="{x}" y="{y}"/>' for x, y in points) + "</Array>"
+    return (
+        f'<mxCell id="{cid}" value={quoteattr(value)} style={quoteattr(style)} edge="1" parent="{parent}"{attrs}>'
+        f'<mxGeometry relative="1" as="geometry">{inner}</mxGeometry></mxCell>{extra}'
+    )
+
+
+def edge_label(cid: str, edge: str, value: str, x: float, y: float = 0, dx: float = 0, dy: float = 0, style: str = "") -> str:
+    """A child label of an edge (relative geometry along the edge, x in -1..1)."""
+    from xml.sax.saxutils import quoteattr
+
+    st = style or "edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];"
+    return (
+        f'<mxCell id="{cid}" value={quoteattr(value)} style={quoteattr(st)} vertex="1" connectable="0" parent="{edge}">'
+        f'<mxGeometry x="{x}" y="{y}" relative="1" as="geometry"><mxPoint x="{dx}" y="{dy}" as="offset"/></mxGeometry></mxCell>'
+    )
+
+
+BOX = "rounded=0;whiteSpace=wrap;html=1;"
+ORTH = "edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;"
+
+# Edge routing: every draw.io edge style, perimeters, constraints, waypoints, containers.
+EDGES_ROUTES = (
+    # row 1: straight, orthogonal (auto), orthogonal with exit/entry, orthogonal with waypoint
+    vx("a1", "A1", BOX, 40, 40, 80, 40) + vx("b1", "B1", BOX, 160, 120, 80, 40)
+    + ed("e1", "endArrow=classic;html=1;", "a1", "b1")
+    + vx("a2", "A2", BOX, 300, 40, 80, 40) + vx("b2", "B2", BOX, 420, 120, 80, 40)
+    + ed("e2", ORTH, "a2", "b2")
+    + vx("a3", "A3", BOX, 560, 40, 80, 40) + vx("b3", "B3", BOX, 680, 120, 80, 40)
+    + ed("e3", ORTH + "exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;", "a3", "b3")
+    + vx("a4", "A4", BOX, 820, 40, 80, 40) + vx("b4", "B4", BOX, 940, 120, 80, 40)
+    + ed("e4", ORTH, "a4", "b4", points=[(960, 70)])
+    # row 2: elbow h/v, entity relation, segment with waypoints
+    + vx("a5", "A5", BOX, 40, 220, 80, 40) + vx("b5", "B5", BOX, 160, 300, 80, 40)
+    + ed("e5", "edgeStyle=elbowEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;", "a5", "b5")
+    + vx("a6", "A6", BOX, 300, 220, 80, 40) + vx("b6", "B6", BOX, 420, 300, 80, 40)
+    + ed("e6", "edgeStyle=elbowEdgeStyle;elbow=vertical;rounded=0;html=1;endArrow=block;endFill=1;", "a6", "b6")
+    + vx("a7", "A7", BOX, 560, 220, 80, 40) + vx("b7", "B7", BOX, 680, 300, 80, 40)
+    + ed("e7", "edgeStyle=entityRelationEdgeStyle;fontSize=12;html=1;endArrow=ERmany;startArrow=ERmandOne;rounded=0;", "a7", "b7")
+    + vx("a8", "A8", BOX, 820, 220, 80, 40) + vx("b8", "B8", BOX, 940, 300, 80, 40)
+    + ed("e8", "edgeStyle=segmentEdgeStyle;endArrow=classic;html=1;rounded=0;", "a8", "b8", points=[(870, 290), (920, 290), (920, 330)])
+    # row 3: perimeters (ellipse, rhombus, triangle), rotated target
+    + vx("a9", "E", "ellipse;whiteSpace=wrap;html=1;", 40, 400, 80, 60) + vx("b9", "R", "rhombus;whiteSpace=wrap;html=1;", 170, 470, 70, 70)
+    + ed("e9", "endArrow=classic;html=1;", "a9", "b9")
+    + vx("a10", "T", "triangle;whiteSpace=wrap;html=1;", 300, 400, 50, 70) + vx("b10", "rot", BOX + "rotation=30;", 420, 480, 80, 40)
+    + ed("e10", ORTH, "a10", "b10")
+    + vx("a11", "E2", "ellipse;whiteSpace=wrap;html=1;", 560, 400, 70, 70) + vx("b11", "R2", "rhombus;whiteSpace=wrap;html=1;", 690, 480, 70, 70)
+    + ed("e11", ORTH, "a11", "b11")
+    # loop, dangling, side-to-side, curved, rounded orth
+    + vx("a12", "Loop", BOX, 840, 420, 80, 40)
+    + ed("e12", "edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;", "a12", "a12")
+    + vx("a13", "Src", BOX, 40, 600, 80, 40)
+    + ed("e13", "endArrow=classic;html=1;", "a13", None, tp=(200, 680))
+    + ed("e14", "endArrow=classic;html=1;startArrow=oval;startFill=1;", None, None, sp=(240, 600), tp=(320, 660))
+    + vx("a15", "S1", BOX, 380, 600, 80, 40) + vx("b15", "S2", BOX, 500, 660, 80, 40)
+    + ed("e15", "edgeStyle=sideToSideEdgeStyle;html=1;endArrow=classic;", "a15", "b15")
+    + vx("a16", "C1", BOX, 640, 600, 80, 40) + vx("b16", "C2", BOX, 760, 680, 80, 40)
+    + ed("e16", "curved=1;endArrow=classic;html=1;", "a16", "b16", points=[(760, 610), (700, 700)])
+    + vx("a17", "R1", BOX, 900, 600, 80, 40) + vx("b17", "R2", BOX, 1000, 690, 80, 40)
+    + ed("e17", ORTH.replace("rounded=0", "rounded=1"), "a17", "b17")
+    # container: edge parented to the container, between its children
+    + vx("ct", "Container", "swimlane;whiteSpace=wrap;html=1;", 40, 760, 300, 140)
+    + vx("c1", "In1", BOX, 20, 40, 80, 40, parent="ct") + vx("c2", "In2", BOX, 190, 80, 80, 40, parent="ct")
+    + ed("e18", ORTH, "c1", "c2", parent="ct")
+    # to and from the container itself, edge parented to the layer
+    + vx("out", "Out", BOX, 440, 800, 80, 40)
+    + ed("e19", ORTH + "exitX=1;exitY=0.25;exitDx=0;exitDy=0;", "ct", "out")
+)
+
+ARROWS = ["classic", "block", "open", "oval", "diamond", "blockThin", "openThin", "dash", "cross", "async", "openAsync", "box", "halfCircle", "ERone", "ERmandOne", "ERmany", "ERoneToMany", "ERzeroToOne", "ERzeroToMany", "doubleBlock"]
+
+
+def _style_rows() -> str:
+    out = []
+    for i, name in enumerate(ARROWS):
+        col, row = i % 4, i // 4
+        x, y = 40 + col * 260, 40 + row * 60
+        out.append(ed(f"ar{i}", f"endArrow={name};endFill=1;startArrow={name};startFill=0;html=1;", None, None, value="", sp=(x, y), tp=(x + 200, y)))
+        out.append(vx(f"al{i}", name, "text;html=1;align=center;verticalAlign=middle;", x + 60, y + 4, 80, 20))
+    y = 360
+    # sizes, widths, dash patterns, colours, opacity
+    variants = [
+        "endArrow=classic;endSize=12;html=1;",
+        "endArrow=classic;strokeWidth=3;html=1;",
+        "endArrow=classic;dashed=1;html=1;",
+        "endArrow=classic;dashed=1;dashPattern=1 4;strokeWidth=2;html=1;",
+        "endArrow=block;endFill=1;strokeColor=#B85450;strokeWidth=2;html=1;",
+        "endArrow=classic;opacity=40;strokeWidth=4;html=1;",
+        "endArrow=none;html=1;startArrow=none;strokeColor=#6C8EBF;strokeWidth=6;",
+        "endArrow=classic;html=1;flowAnimation=1;",
+    ]
+    for i, st in enumerate(variants):
+        x, yy = 40 + (i % 4) * 260, y + (i // 4) * 60
+        out.append(ed(f"v{i}", st, None, None, sp=(x, yy), tp=(x + 200, yy)))
+    # labels: on the edge value, child labels at both ends with offset, label with background and HTML
+    out.append(vx("la", "L1", BOX, 40, 520, 80, 40) + vx("lb", "L2", BOX, 360, 520, 80, 40))
+    out.append(ed("lab1", "endArrow=classic;html=1;", "la", "lb", value="middle",
+                  extra=edge_label("lab1s", "lab1", "src", -0.8, 0, 0, -10) + edge_label("lab1t", "lab1", "<b>dst</b>", 0.8, 0, 0, 10)))
+    out.append(vx("lc", "L3", BOX, 520, 520, 80, 40) + vx("ld", "L4", BOX, 840, 600, 80, 40))
+    out.append(ed("lab2", ORTH + "fontColor=#B85450;fontSize=14;labelBackgroundColor=#FFF2CC;", "lc", "ld", value="orth label"))
+    out.append(vx("le", "L5", BOX, 40, 640, 80, 40) + vx("lf", "L6", BOX, 360, 700, 80, 40))
+    out.append(ed("lab3", "endArrow=classic;html=1;", "le", "lf", value="", extra=edge_label("lab3m", "lab3", "offset", 0, 0, 0, 20)))
+    return "".join(out)
+
+
+EDGES_STYLE = _style_rows()
+
 UNSUPPORTED = (
     vx("r1", "Router", "sketch=0;points=[];verticalLabelPosition=bottom;html=1;verticalAlign=top;aspect=fixed;align=center;pointerEvents=1;shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;", 40, 40, 50, 34)
     + vx("i1", "", "shape=image;html=1;verticalAlign=top;verticalLabelPosition=bottom;labelBackgroundColor=#ffffff;imageAspect=0;aspect=fixed;image=https://example.invalid/x.png", 160, 40, 40, 40)
@@ -209,6 +324,8 @@ FIXTURES: dict[str, str | bytes] = {
     "text.drawio": mxfile(("p1", "Text", model(grid(TEXTS, cols=3, cell_w=200)))),
     "transform.drawio": mxfile(("p1", "Transform", model(grid(TRANSFORMS)))),
     "edge-basic.drawio": mxfile(("p1", "Edge", model(EDGE))),
+    "edges-routes.drawio": mxfile(("p1", "Routes", model(EDGES_ROUTES))),
+    "edges-style.drawio": mxfile(("p1", "Edge styles", model(EDGES_STYLE))),
     "unsupported.drawio": mxfile(("p1", "Unsupported", model(UNSUPPORTED))),
     "cyrillic.drawio": mxfile(("p1", "Сторінка 1", model(RECT.replace('value="Box"', 'value="Комутатор ядра"')))),
 }

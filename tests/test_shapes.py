@@ -257,12 +257,6 @@ def test_unsupported_reported_and_placeholder():
     assert _cell(router, "LinePattern") == "2"
 
 
-def test_edges_reported_not_dropped_silently():
-    page, report, _ = _convert("edge-basic.drawio")
-    assert len(_shapes(page)) == 2
-    assert any(e.code == "not-implemented" and e.cell == "e1" for e in report.entries)
-
-
 def test_group_flattened_with_report():
     page, report, _ = _convert("group.drawio")
     assert sorted(_text(s) for s in _shapes(page)) == ["A", "B"]

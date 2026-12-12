@@ -83,6 +83,8 @@ class _LabelParser(HTMLParser):
         self.stack: list[tuple[str, _Fmt]] = [("", _Fmt())]
         self.paragraphs: list[TextParagraph] = [TextParagraph()]
         self.space_pending = False  # collapsed whitespace waiting for the next word
+        self.row_cells = 0  # <td>/<th> seen in the current table row (tab separated)
+        self.cell_br = False  # <br> inside a table cell: a break only if more text follows
 
     # -- helpers --
     @property
@@ -116,10 +118,22 @@ class _LabelParser(HTMLParser):
         tag = tag.lower()
         a = {k.lower(): (v or "") for k, v in attrs}
         if tag == "br":
-            self._new_paragraph(force=True)
+            if any(t in ("td", "th") for t, _ in self.stack):
+                self.cell_br = True  # browsers drop a <br> at the end of a cell
+            else:
+                self._new_paragraph(force=True)
             return
         if tag in ("img", "hr", "input", "wbr"):
             return
+        if tag == "tr":
+            self.row_cells = 0
+        elif tag in ("td", "th"):
+            self.cell_br = False
+            # cells of an HTML table in a label (ER tables): one tab between columns
+            if self.row_cells:
+                self._emit("\t")
+                self.space_pending = False
+            self.row_cells += 1
         f = replace(self.fmt)
         if tag in _SKIP_TAGS:
             f.skip = True
@@ -195,6 +209,8 @@ class _LabelParser(HTMLParser):
 
     def handle_endtag(self, tag):
         tag = tag.lower()
+        if tag in ("td", "th"):
+            self.cell_br = False
         for i in range(len(self.stack) - 1, 0, -1):
             if self.stack[i][0] == tag:
                 del self.stack[i:]
@@ -217,6 +233,9 @@ class _LabelParser(HTMLParser):
             if i:
                 self._new_paragraph(force=True)
             words = _WS.split(part)
+            if self.cell_br and any(words):
+                self.cell_br = False
+                self._new_paragraph(force=True)
             for j, word in enumerate(words):
                 if j:
                     self.space_pending = True

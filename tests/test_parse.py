@@ -37,3 +37,16 @@ def test_layers():
     # cells of a hidden layer stay visible in the IR: the writer puts them on a hidden Visio layer
     assert page.cells["z"].visible is True and page.cells["z"].layer_id == "L3"
     assert page.top_level == ["x", "y", "z"]
+
+
+def test_html_table_in_label():
+    """ER tables of draw.io's templates: cells separated by tabs, a row per line, a <br> at
+    the end of a cell (left by the editor) is not a line break."""
+    from drawio2vsdx.reader.label import parse_label
+
+    v = (
+        '<div style="background:#e4e4e4">Tablename</div><table cellpadding="2"><tbody>'
+        "<tr><td>PK</td><td>uniqueId</td></tr><tr><td><br></td><td>fieldname<br></td></tr>"
+        "<tr><td>FK1<br></td><td>foreignKey<br></td></tr><tr><td>a<br>b</td><td>c</td></tr></tbody></table>"
+    )
+    assert [p.text for p in parse_label(v, {"html": "1"})] == ["Tablename", "PK\tuniqueId", "\tfieldname", "FK1\tforeignKey", "a", "b\tc"]

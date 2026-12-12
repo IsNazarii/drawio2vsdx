@@ -354,7 +354,7 @@ def polygon_perimeter(b: TState, vertex, nxt: P, orth: bool) -> P | None:
             c.x = nxt.x
     best: P | None = None
     best_d = 0.0
-    for a, z in zip(pts, pts[1:], strict=False):
+    for a, z in pairwise(pts):
         q = intersection(a.x, a.y, z.x, z.y, c.x, c.y, nxt.x, nxt.y)
         if q is not None:
             d = (nxt.x - q.x) ** 2 + (nxt.y - q.y) ** 2

@@ -62,7 +62,7 @@ INPUT                 .drawio / .xml / .drawio.svg / .drawio.png (з вбудо�
 -o, --output          файл .vsdx або тека
 --pages all|1,3|Name  які сторінки конвертувати (за замовчуванням усі)
 --icons image|vector  як переносити фігури без нативного відповідника (див. §6.4); за замовчуванням image
---image-format png|svg  [VERIFY підтримку SVG у Visio, див. §8]
+--image-format png|svg  [VERIFY підтримку SVG у Visio, див. §8] — замість цього `--icons vector` (D-047): Visio перетворює вставлений SVG на свої фігури, тож пряма відповідь — векторні фігури
 --dpi N               для растрових іконок (за замовчуванням 192)
 --reroute never|asneeded|freely   поведінка ліній у Visio (див. §6.3); за замовчуванням never
 --scale F             px → дюйми (за замовчуванням як у VSDX-імпортері draw.io, див. §5)
@@ -143,7 +143,7 @@ tests/
 | `rounded`, `arcSize` | `Rounding` | |
 | `shadow` | Shadow cells | можна пропустити → звіт |
 | `rotation`, `flipH`, `flipV` | `Angle`, `FlipX`, `FlipY` | див. §5 |
-| `fontFamily`, `fontSize`, `fontColor`, `fontStyle` (біти: 1 bold, 2 italic, 4 underline, 8 strikethrough) | розділ `Character` | розмір у pt **[VERIFY як Visio зберігає шрифт: за ім'ям чи через таблицю шрифтів]** |
+| `fontFamily`, `fontSize`, `fontColor`, `fontStyle` (біти: 1 bold, 2 italic, 4 underline, 8 strikethrough) | розділ `Character` | розмір у pt **[VERIFY як Visio зберігає шрифт: за ім'ям чи через таблицю шрифтів] **✔ Підтверджено (D-037):** за ім'ям (`Font V="Arial"`), FaceNames Visio додає сам** |
 | `align`, `verticalAlign`, `spacing*`, `whiteSpace=wrap` | `Paragraph.HorzAlign`, `VerticalAlign`, `LeftMargin`… | |
 | `labelPosition`, `verticalLabelPosition` (підпис ззовні) | `TxtPinX/Y`, `TxtWidth/Height` (Text Transform) | |
 | `html=1` підписи | `<Text>` з маркерами `<cp IX>`/`<pp IX>` + рядки Character/Paragraph | теги b/i/u/font/br/div/span-style; решта → чистий текст |
@@ -160,11 +160,11 @@ tests/
 
 ### 6.3 Лінії
 - Лінія у Visio — 1-D фігура: `BeginX/BeginY/EndX/EndY` + `Geometry` з точок; проміжні точки — з `mxGeometry/Array` (waypoints) **після** обчислення реального маршруту.
-- **Маршрут:** draw.io зберігає лише контрольні точки, а не фактичну ламану. Для `edgeStyle=orthogonalEdgeStyle|elbowEdgeStyle|entityRelationEdgeStyle` реальну ламану треба **обчислити** (портувати логіку `mxEdgeStyle`) або взяти з рендеру draw.io. Рекомендація: на старті простий ортогональний маршрутизатор за waypoints + exit/entry; порівнювати з SVG-експортом draw.io (там є реальні шляхи `<path>` ліній, які можна зіставити за id/порядком **[VERIFY, чи SVG-експорт дає зіставні id]**).
+- **Маршрут:** draw.io зберігає лише контрольні точки, а не фактичну ламану. Для `edgeStyle=orthogonalEdgeStyle|elbowEdgeStyle|entityRelationEdgeStyle` реальну ламану треба **обчислити** (портувати логіку `mxEdgeStyle`) або взяти з рендеру draw.io. Рекомендація: на старті простий ортогональний маршрутизатор за waypoints + exit/entry; порівнювати з SVG-експортом draw.io (там є реальні шляхи `<path>` ліній, які можна зіставити за id/порядком **[VERIFY, чи SVG-експорт дає зіставні id] **✔ Підтверджено:** у кожної клітинки `data-cell-id` (маршрути — D-028…, векторні іконки — D-047)**).
 - `curved=1` → `RelCubBezTo`/NURBS або наближення ламаною → звіт.
 - **Приклеювання:** елемент `<Connects>` на сторінці (`FromCell=BeginX/EndX`, `ToCell=PinX` для динамічного приклеювання, або `Connections.Xn` для фіксованої точки). Для `exitX/exitY/entryX/entryY` додати рядки в розділ `Connection` цільової фігури і клеїти до них.
-- **Перемаршрутизація:** щоб Visio не «перемалював» лінії при відкритті, задати `ConFixedCode`/`ShapeRouteStyle`/`ConLineRouteExt` згідно з `--reroute` **[VERIFY значення на еталоні: Visio не повинен змінювати маршрут при відкритті, але лінія має слідувати за фігурою при перетягуванні]**.
-- Стрілки: `startArrow/endArrow` + `startFill/endFill` + `startSize/endSize` → `BeginArrow/EndArrow` (індекси стандартних стрілок Visio) + `BeginArrowSize/EndArrowSize`. Таблицю відповідностей classic/block/open/oval/diamond/ERmany/ERone/… → номери Visio зробити окремим словником **[VERIFY номери на еталоні]**.
+- **Перемаршрутизація:** щоб Visio не «перемалював» лінії при відкритті, задати `ConFixedCode`/`ShapeRouteStyle`/`ConLineRouteExt` згідно з `--reroute` **[VERIFY значення на еталоні: Visio не повинен змінювати маршрут при відкритті, але лінія має слідувати за фігурою при перетягуванні] **✔ Підтверджено автоматично у Visio (D-036):** маршрут при відкритті не змінюється, кінці й підписи йдуть за фігурою при перетягуванні**.
+- Стрілки: `startArrow/endArrow` + `startFill/endFill` + `startSize/endSize` → `BeginArrow/EndArrow` (індекси стандартних стрілок Visio) + `BeginArrowSize/EndArrowSize`. Таблицю відповідностей classic/block/open/oval/diamond/ERmany/ERone/… → номери Visio зробити окремим словником **[VERIFY номери на еталоні] **✔ Підтверджено (D-037):** таблиця звірена зі стрілками, які малює сам Visio**.
 - Підписи ліній: дочірні cell'и з `relative=1` (x ∈ [-1,1] — позиція вздовж лінії, `mxPoint as="offset"` — зсув) і `value` самої лінії → текст лінії (`TxtPinX/Y` у локальних координатах 1-D фігури). Кілька підписів → основний на лінії, додаткові → окремі текстові фігури, згруповані або поруч → звіт.
 - Лінія без source/target (вільна) → та сама 1-D фігура без `Connects`.
 
@@ -180,7 +180,7 @@ tests/
 | draw.io | Visio |
 |---|---|
 | кілька `<diagram>` | кілька сторінок (`pages.xml` + `pageN.xml`), назви збережено |
-| шари (дочірні до root, крім першого) | шари Visio (розділ `Layer` у PageSheet + `LayerMember` у фігур) **[VERIFY]** |
+| шари (дочірні до root, крім першого) | шари Visio (розділ `Layer` у PageSheet + `LayerMember` у фігур) **[VERIFY] ✔ Підтверджено (D-039)** на файлі, збереженому Visio |
 | `style=group` | група (`Type="Group"`) без власної геометрії |
 | `container=1`, `swimlane` | група з фоновою фігурою; swimlane → заголовок + тіло. Нативні контейнери Visio (Container) — не на старті |
 | `collapsed=1` | розгорнути (показати вміст) → звіт |

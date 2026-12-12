@@ -15,14 +15,18 @@ Converter from draw.io (`.drawio`) to Visio (`.vsdx`). Python package + CLI, Win
 
 ## Status (keep this section up to date when finishing a work session)
 
-As of 2026-12-12:
+As of 2026-12-13 (autonomous night run; commits are local, **not pushed** — ask before pushing):
 
-- **Stages 0–1 done** (manual check in desktop Visio passed «на перший погляд все ок», D-022a). **Stage 2 implemented** (awaiting manual check): edge routes ported from mxGraph (`mapping/route.py`, matches draw.io's SVG paths for all 77 test edges incl. the real ring), dynamic connectors without master + glue/connection points/arrows/labels (`writer/edge.py`), `--reroute`. Decisions D-028…D-034. Groups/containers, stencils/images are still reported (stages 3–4).
-- The user has **desktop Visio (licensed)**, no Visio web. Template = their Visio-saved blank (D-025, `scripts/install_template.py` strips personal metadata — never commit their name). Real topology: `tests/fixtures/real/ring-censored.drawio` (git-ignored, private; network house style: `mxgraph.cisco19.rect` icons, port pills, containers, orthogonal edges with exit/entry points).
-- **Waiting on the user:**
-  1. Manual check of stage 2 in desktop Visio: `out/manual-check/stage2-edges-routes.vsdx`, `stage2-edges-style.vsdx`, `ring-censored.vsdx` — routes as in draw.io, lines **follow shapes when dragged**, glue to connection points, arrows, labels draggable (D-030/031/032 [VERIFY]). `out/` is git-ignored: regenerate with the CLI.
-  2. Reference files from brief §8 (`ref-basic`, `ref-connectors`, …; the user asks colleagues), more real topologies → `tests/fixtures/real/`.
-- **Next: stage 3** — real Visio groups, containers (swimlane), layers. Then stage 4 (stencil icons as images).
-- Dev machine notes: Fedora (not Ubuntu); draw.io AppImages extracted in `~/tools` (current + 26.0.16), system LibreOffice; `uv` venv in `.venv`; lint with `uvx ruff check`. Route checks: draw.io's SVG export carries `data-cell-id` per edge.
+- **All stages 0–6 implemented.** Stages 0–1 manually accepted (D-022a). Stages 2–6 are checked automatically in desktop Visio (D-036) and are **awaiting the user's manual check**: `out/manual-check/ПЕРЕВІРКА.md` (checklist, Ukrainian) + `.vsdx` files there; Visio-vs-draw.io report `out/visio-check/index.html` (`-vector` for `--icons vector`). `out/` is git-ignored: regenerate with the CLI / `tests/visio/run.py`.
+  - Stage 2 edges (D-028…D-035, D-037 arrows verified in Visio).
+  - Stage 3 groups/containers/swimlanes/tables as Visio groups, layers, background pages (D-038…D-040).
+  - Stage 4 icons as pictures drawn by draw.io, one batch run, cache, committed fixture cache (D-041, D-042).
+  - Stage 5 Shape Data, hyperlinks, screen tips, placeholders, grouped report, several inputs, Windows Send To package + release on tag (D-043…D-046).
+  - Stage 6 `--icons vector` from draw.io's SVG export (D-047).
+- **Automated Visio checks:** `VISIO_SSH=PC@localhost:2222 pytest -m visio` (or `tests/visio/run.py`) — the user's Win10 VM in GNOME Boxes, Visio 2024 COM via a scheduled task (memory: windows-vm). All 161 Visio tests pass; full suite ≈ 376 tests.
+- The user has **desktop Visio (licensed)**, no Visio web. Template = their Visio-saved blank (D-025, `scripts/install_template.py` strips personal metadata — never commit their name). Real topology: `tests/fixtures/real/ring-censored.drawio` (git-ignored, private). `tests/fixtures/features/house-style.drawio` is a synthetic topology in their house style (committable).
+- **Waiting on the user:** manual check above; approval to push (CI then builds `drawio2vsdx-windows.zip`; tag `v*` publishes a release); reference files from brief §8 and more real topologies → `tests/fixtures/real/`; whether `--icons vector` should become the default.
+- **Not verified:** the exe and Send To on the user's real Windows laptop; draw.io Desktop discovery on Windows (no draw.io on the VM — installing software there needs the user's OK).
+- Dev machine notes: Fedora (not Ubuntu); draw.io AppImages extracted in `~/tools` (current + 26.0.16) — set `DRAWIO_PATH=~/tools/drawio-current/squashfs-root/drawio` for CLI runs; system LibreOffice; `uv` venv in `.venv`; lint with `uvx ruff check`. Route checks: draw.io's SVG export carries `data-cell-id` per cell.
 
 The user communicates in Ukrainian.

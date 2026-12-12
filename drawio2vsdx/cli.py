@@ -66,9 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--icons",
-        choices=("image", "placeholder"),
+        choices=("image", "vector", "placeholder"),
         default="image",
-        help="shapes without a native Visio shape (stencils, images): picture rendered by draw.io (default) or a dashed placeholder",
+        help="shapes without a native Visio shape (stencils, images): picture drawn by draw.io (default), "
+        "editable Visio shapes from draw.io's drawing (vector; pictures where that is not possible), or a dashed placeholder",
     )
     p.add_argument("--drawio", type=Path, help="path to draw.io Desktop (default: DRAWIO_PATH, PATH, usual install places)")
     p.add_argument("--icon-cache", type=Path, help="folder for rendered icon pictures (default: user cache folder)")

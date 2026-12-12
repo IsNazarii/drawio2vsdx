@@ -28,7 +28,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from lxml import etree
+
 from .reader.style import STYLE_NAMES, get_float, is_true
+from .vector import VectorIcon
 
 log = logging.getLogger(__name__)
 
@@ -71,8 +74,10 @@ class IconRequest:
     height: float
     pad: float
 
-    def key(self, scale: float) -> str:
+    def key(self, scale: float, kind: str = "png") -> str:
         raw = f"{VERSION}|{self.style}|{self.width:.3f}|{self.height:.3f}|{scale:g}|{self.pad:g}"
+        if kind != "png":
+            raw += "|" + kind
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 
@@ -201,11 +206,45 @@ class IconRenderer:
             return None
         return Icon(data, "png", w, h, r.pad)
 
-    def _render_batch(self, todo: dict[str, IconRequest]) -> dict[str, Icon]:
-        from PIL import Image
+    def render_vectors(self, requests: list[IconRequest]) -> dict[str, VectorIcon]:
+        """``--icons vector``: draw.io's SVG drawing of each icon, as Visio-ready parts.
+        Requests whose drawing cannot become geometry (images, text) are missing."""
+        from .vector import NotVector, icon_from_svg
 
-        # grid layout, rows of roughly equal width
-        items = list(todo.items())
+        out: dict[str, VectorIcon] = {}
+        frags: dict[str, str] = {}
+        todo: dict[str, IconRequest] = {}
+        for r in requests:
+            k = r.key(1, "svg")
+            if k in frags or k in todo:
+                continue
+            p = self.cache_dir / f"{k}.svg" if self.cache_dir is not None else None
+            if p is not None and p.is_file():
+                frags[k] = p.read_text(encoding="utf-8")
+            else:
+                todo[k] = r
+        if todo:
+            if self.drawio is None:
+                raise RenderError("draw.io Desktop not found (install it or pass --drawio PATH)")
+            for k, frag in self._render_svg(todo).items():
+                frags[k] = frag
+                if self.cache_dir is not None:
+                    try:
+                        self.cache_dir.mkdir(parents=True, exist_ok=True)
+                        (self.cache_dir / f"{k}.svg").write_text(frag, encoding="utf-8")
+                    except OSError as exc:
+                        log.debug("icon cache not writable: %s", exc)
+        sizes = {r.key(1, "svg"): r for r in requests}
+        for k, frag in frags.items():
+            r = sizes[k]
+            try:
+                out[k] = icon_from_svg(frag, r.width, r.height)
+            except (NotVector, etree.XMLSyntaxError, ValueError, IndexError, StopIteration) as exc:
+                log.debug("icon not vector: %s", exc)
+        return out
+
+    def _layout(self, items: list[tuple[str, IconRequest]]) -> tuple[dict[str, tuple[float, float]], float, float, str]:
+        """Grid page with every icon (rows of roughly equal width) and the two markers."""
         total = sum((r.width + 2 * r.pad + CELL_GAP) * (r.height + 2 * r.pad + CELL_GAP) for _, r in items)
         row_w = max(max(r.width + 2 * r.pad for _, r in items) + 2 * CELL_GAP, math.sqrt(total) * 1.2)
         x = y = CELL_GAP
@@ -233,6 +272,28 @@ class IconRenderer:
             + "".join(cells)
             + "</root></mxGraphModel></diagram></mxfile>"
         )
+        return place, page_w, page_h, xml
+
+    def _render_svg(self, todo: dict[str, IconRequest]) -> dict[str, str]:
+        from .vector import split_svg
+
+        items = list(todo.items())
+        place, _, _, xml = self._layout(items)
+        with tempfile.TemporaryDirectory(prefix="d2v-") as tmp:
+            src = Path(tmp) / "icons.drawio"
+            svg = Path(tmp) / "icons.svg"
+            src.write_text(xml, encoding="utf-8")
+            self._run(src, svg, "svg")
+            data = svg.read_bytes()
+        # the marker at (0, 0) makes SVG coordinates equal draw.io coordinates
+        frags = split_svg(data, {f"i{i}": place[k] for i, (k, _) in enumerate(items)})
+        return {k: frags[f"i{i}"] for i, (k, _) in enumerate(items) if f"i{i}" in frags}
+
+    def _render_batch(self, todo: dict[str, IconRequest]) -> dict[str, Icon]:
+        from PIL import Image
+
+        items = list(todo.items())
+        place, page_w, page_h, xml = self._layout(items)
         with tempfile.TemporaryDirectory(prefix="d2v-") as tmp:
             src = Path(tmp) / "icons.drawio"
             png = Path(tmp) / "icons.png"
@@ -256,8 +317,11 @@ class IconRenderer:
             out[k] = Icon(buf.getvalue(), "png", crop.width, crop.height, r.pad)
         return out
 
-    def _run(self, src: Path, png: Path) -> None:
-        cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "png", "-s", f"{self.scale:g}", "-t", "--border", "0", "-o", str(png), str(src)]
+    def _run(self, src: Path, png: Path, fmt: str = "png") -> None:
+        if fmt == "png":
+            cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "png", "-s", f"{self.scale:g}", "-t", "--border", "0", "-o", str(png), str(src)]
+        else:
+            cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "svg", "--border", "0", "-o", str(png), str(src)]
         if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY") and shutil.which("xvfb-run"):
             cmd = ["xvfb-run", "-a", *cmd]
         self.runs += 1

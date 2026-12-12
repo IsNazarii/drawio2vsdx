@@ -61,7 +61,7 @@ def drawio_pngs(src: Path, n_pages: int, out_dir: Path) -> list[Path | None]:
     return pngs
 
 
-def run(inputs: list[Path], out: Path, drag_limit: int = 40) -> dict:
+def run(inputs: list[Path], out: Path, drag_limit: int = 40, icons: str = "image") -> dict:
     if out.exists():
         shutil.rmtree(out)
     conv = out / "vsdx"
@@ -72,7 +72,7 @@ def run(inputs: list[Path], out: Path, drag_limit: int = 40) -> dict:
         if name in cases:
             name = f"{src.parent.name}-{name}"
         try:
-            cases[name] = analyze.convert_case(src, conv, name)
+            cases[name] = analyze.convert_case(src, conv, name, icons)
         except Exception as exc:  # noqa: BLE001 - reported, the other files still run
             conversion_errors[str(src)] = repr(exc)
     t0 = time.monotonic()
@@ -146,11 +146,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("inputs", nargs="*")
     ap.add_argument("-o", "--output", type=Path, default=ROOT / "out" / "visio-check")
     ap.add_argument("--drag-limit", type=int, default=40, help="max shapes moved per page in the drag test")
+    ap.add_argument("--icons", default="image", choices=("image", "vector", "placeholder"), help="how icons are converted")
     a = ap.parse_args(argv)
     if not remote.available():
         print("Visio machine not reachable: set VISIO_SSH=user@host[:port]", file=sys.stderr)
         return 2
-    summary = run(_inputs(a.inputs), a.output, a.drag_limit)
+    summary = run(_inputs(a.inputs), a.output, a.drag_limit, a.icons)
     bad = [n for n, f in summary["files"].items() if not f["ok"]]
     for n, f in summary["files"].items():
         print(f"{'OK  ' if f['ok'] else 'FAIL'} {n}  " + "  ".join(f"{k}:{len(v)}" for k, v in f["checks"].items() if v)

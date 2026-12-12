@@ -229,7 +229,7 @@ class Case:
     nowrap: list[set[int]] = field(default_factory=list)  # per page: Visio IDs of unwrapped labels
 
 
-def convert_case(source: Path, out_dir: Path, name: str | None = None) -> Case:
+def convert_case(source: Path, out_dir: Path, name: str | None = None, icons: str = "image") -> Case:
     """Convert ``source`` with the package defaults and collect the id mapping."""
     import tools
 
@@ -241,7 +241,7 @@ def convert_case(source: Path, out_dir: Path, name: str | None = None) -> Case:
     doc = parse_file(source)
     ids: list[dict[str, int]] = []
     vsdx = out_dir / (name or source.name.split(".")[0] + ".vsdx")
-    write_vsdx(doc, vsdx, WriteOptions(drawio=tools.drawio()), report=Report(), shape_ids=ids)
+    write_vsdx(doc, vsdx, WriteOptions(drawio=tools.drawio(), icons=icons), report=Report(), shape_ids=ids)
     nowrap = []
     for page, m in zip(doc.pages, ids):
         sel = set()

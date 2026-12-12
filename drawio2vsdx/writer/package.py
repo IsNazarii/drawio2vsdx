@@ -37,7 +37,7 @@ class WriteOptions:
     use_page_size: bool = False
     template: Path | None = None
     reroute: str = "never"  # never | asneeded | freely (Visio ConFixedCode)
-    icons: str = "image"  # image | placeholder: shapes without native geometry (stage 4)
+    icons: str = "image"  # image | vector | placeholder: shapes without native geometry (stages 4, 6)
     drawio: Path | None = None  # draw.io Desktop for icon pictures (None: look it up)
     icon_cache: Path | None = None  # None: user cache folder
     use_icon_cache: bool = True
@@ -216,7 +216,7 @@ def collect_icons(doc: Document, options: WriteOptions, report: Report | None) -
     from ..mapping.primitives import build_geometry
     from ..report import Level
 
-    if options.icons != "image":
+    if options.icons not in ("image", "vector"):
         return {}
     out: dict[tuple[int, str], object] = {}
     wanted: dict[tuple[int, str], IconRequest] = {}
@@ -246,7 +246,14 @@ def collect_icons(doc: Document, options: WriteOptions, report: Report | None) -
         cache = options.icon_cache or default_cache_dir()
     renderer = IconRenderer(find_drawio(options.drawio), cache, options.icon_scale)
     try:
-        icons = renderer.render(list(wanted.values()))
+        if options.icons == "vector":
+            vectors = renderer.render_vectors(list(wanted.values()))
+            for key, req in list(wanted.items()):
+                vec = vectors.get(req.key(1, "svg"))
+                if vec is not None and vec.parts:
+                    out[key] = vec
+                    del wanted[key]  # the rest (images, text in the drawing) become pictures
+        icons = renderer.render(list(wanted.values())) if wanted else {}
     except RenderError as exc:
         if report is not None:
             report.add(Level.WARNING, "icons-not-rendered", f"{exc}: shapes without native geometry written as placeholders")

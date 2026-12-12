@@ -20,11 +20,12 @@ from __future__ import annotations
 from lxml import etree
 
 from ..ir import Cell, CellKind, Page, Rect
-from ..mapping.geometry import PathBuilder, ShapeGeometry
+from ..mapping.geometry import PathBuilder, ShapeGeometry, SubPath
 from ..mapping.primitives import build_geometry, shape_name, table_lines
 from ..reader.label import label_links
 from ..reader.style import parse_color, style_names
 from ..report import Level, Report
+from ..vector import VectorIcon, VectorPart
 from .data import Link, add_data, resolve_link
 from .edge import (
     ConnectionPoints,
@@ -222,6 +223,9 @@ class _Writer:
         if c.relative and g.width == 0 and g.height == 0 and not c.label:
             return
         icon = self.icons.get(c.id)
+        if isinstance(icon, VectorIcon):
+            self.vector_icon(c, icon, into, layout)
+            return
         if icon is not None:
             self.picture(c, icon, into, layout)
             return
@@ -274,6 +278,49 @@ class _Writer:
         if icon.rendered:
             what = "image" if shape_name(c.style) == "image" else f"shape '{shape_name(c.style)}'"
             self.note(Level.APPROX, "shape-image", f"{what} embedded as a picture (rendered by draw.io); the label stays text", c.id)
+        for n in notes:
+            self.note(Level.APPROX, "style", n, c.id)
+
+    def vector_icon(self, c: Cell, icon: VectorIcon, into: etree._Element, layout: PageLayout) -> None:
+        """``--icons vector``: a Visio group with one shape per painted element of draw.io's
+        drawing. The group carries the label, glue, connection points and data; its members
+        scale with it."""
+        from dataclasses import replace
+
+        g = c.geometry
+        s = layout.scale
+        gid = self.next_id
+        self.next_id += 1
+        b = PathBuilder().rect(0, 0, g.width, g.height)
+        b._mark(False, False)  # frame for selection and glue only
+        style = {**c.style, "shadow": "0", "fillColor": "none", "strokeColor": "none", "gradientColor": "none"}
+        shape, notes = build_shape(gid, replace(c, style=style), ShapeGeometry(b.paths), layout)
+        shape.set("Type", "Group")
+        insert_cell(shape, "ObjType", 8)  # 1 when glued (finish)
+        inner = etree.SubElement(shape, v("Shapes"))
+        sub = PageLayout(scale=s, origin_x=g.x, origin_y=g.y, width_in=g.width / s, height_in=g.height / s)
+        for part in icon.parts:
+            pc = Cell(id=c.id, kind=CellKind.VERTEX, parent_id=None, layer_id=None, style=_part_style(part), geometry=g)
+            paths = []
+            for sp in part.paths:
+                ops = list(sp.ops)
+                if part.fill is not None and ops[-1][0] != "Z":
+                    ops.append(("Z",))  # SVG fills open figures as if closed; Visio does not
+                paths.append(SubPath(ops, fill=part.fill is not None, stroke=part.stroke is not None))
+            member, _ = build_shape(self.next_id, pc, ShapeGeometry(paths), sub, draw_text=False)
+            self.next_id += 1
+            inner.append(member)
+        if not len(inner):
+            shape.remove(inner)
+        _member_formulas(inner, gid, g.width / s, g.height / s)
+        self.layer_member(shape, c)
+        self.vertex_ids[c.id] = gid
+        self.shape_ids[c.id] = gid
+        self.vertex_shapes[c.id] = shape
+        into.append(shape)
+        self.note(Level.INFO, "shape-vector", f"shape '{shape_name(c.style)}' drawn as {len(icon.parts)} Visio shapes (draw.io's drawing)", c.id)
+        for n in icon.notes:
+            self.note(Level.APPROX, "shape-vector", n, c.id)
         for n in notes:
             self.note(Level.APPROX, "style", n, c.id)
 
@@ -454,6 +501,22 @@ def _member_formulas(inner: etree._Element, gid: int, gw: float, gh: float) -> N
             if el is None or not span:
                 continue
             el.set("F", f"Sheet.{gid}!{ref}*{fmt(float(el.get('V')) / span)}")
+
+
+def _part_style(part: VectorPart) -> dict[str, str]:
+    st = {
+        "fillColor": part.fill or "none",
+        "strokeColor": part.stroke or "none",
+        "strokeWidth": fmt(part.stroke_width),
+        "fillOpacity": fmt(part.fill_opacity * 100),
+        "strokeOpacity": fmt(part.stroke_opacity * 100),
+        "shadow": "0",
+        "rounded": "0",
+    }
+    if part.dash and part.stroke_width > 0:
+        st["dashed"] = "1"
+        st["dashPattern"] = " ".join(fmt(d / part.stroke_width) for d in part.dash)
+    return st
 
 
 def _placeholder(c: Cell) -> Cell:

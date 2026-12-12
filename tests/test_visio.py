@@ -83,3 +83,29 @@ def test_visio_render_similar(visio_run, name):
     if not scores:
         pytest.skip("no draw.io render (draw.io Desktop not installed?)")
     assert min(scores) >= SSIM_VISIO[name], f"SSIM {scores} < {SSIM_VISIO[name]}"
+
+
+# --- --icons vector (stage 6): the icon fixtures again, icons as Visio shapes ---------------------
+VECTOR_SSIM = {"icons.vsdx": 0.80, "house-style.vsdx": 0.90, "ring-censored.vsdx": 0.97}  # measured 0.827 / 0.930 / 0.991
+
+
+def _vector_fixtures() -> list[Path]:
+    return [p for p in all_fixtures() if _name(p) in VECTOR_SSIM]
+
+
+@pytest.fixture(scope="session")
+def visio_vector_run(visio_run):  # after the main run (one Visio job at a time)
+    import run
+
+    return run.run(_vector_fixtures(), ROOT / "out" / "visio-check-vector", icons="vector")
+
+
+@pytest.mark.parametrize("fixture", _vector_fixtures(), ids=lambda p: p.name)
+def test_visio_vector_icons(visio_vector_run, fixture):
+    assert not visio_vector_run["conversion_errors"], visio_vector_run["conversion_errors"]
+    f = visio_vector_run["files"][_name(fixture)]
+    problems = [f"{k}: {p}" for k, v in f["checks"].items() for p in v]
+    assert not problems, "\n".join(problems[:40])
+    scores = [p["ssim"] for p in f["pages"] if p["ssim"] is not None]
+    if scores:
+        assert min(scores) >= VECTOR_SSIM[_name(fixture)], scores

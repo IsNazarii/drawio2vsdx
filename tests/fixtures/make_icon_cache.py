@@ -1,4 +1,5 @@
-"""Render the icon pictures of the feature fixtures into tests/fixtures/icon-cache/.
+"""Render the icon pictures and drawings (--icons vector) of the feature fixtures into
+tests/fixtures/icon-cache/.
 
 The committed cache lets tests and the Windows CI job convert every fixture with real
 icon pictures but without draw.io Desktop (brief §2.3). Run again after changing the
@@ -32,12 +33,14 @@ def main() -> int:
     CACHE.mkdir()
     for src in sorted((HERE / "features").glob("*.drawio")):
         report = Report()
-        icons = collect_icons(parse_file(src), WriteOptions(drawio=exe, icon_cache=CACHE), report)
+        doc = parse_file(src)
+        icons = collect_icons(doc, WriteOptions(drawio=exe, icon_cache=CACHE), report)
+        vectors = collect_icons(doc, WriteOptions(drawio=exe, icon_cache=CACHE, icons="vector"), report)
         if icons:
-            print(f"{src.name}: {len(icons)} pictures")
+            print(f"{src.name}: {len(icons)} pictures, {len(vectors)} for --icons vector")
         for e in report.entries:
             print(f"  {e.level.value} [{e.code}] {e.message}")
-    print(f"{len(list(CACHE.glob('*.png')))} files in {CACHE}")
+    print(f"{len(list(CACHE.glob('*.png')))} pictures, {len(list(CACHE.glob('*.svg')))} drawings in {CACHE}")
     return 0
 
 

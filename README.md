@@ -22,6 +22,7 @@ Convert [draw.io](https://www.drawio.com/) diagrams to Microsoft Visio `.vsdx` f
   - draw.io Desktop draws them, all in one run, and they are cached;
   - the label stays editable text, and lines glue to them as to any shape;
   - `data:` images are embedded as they are.
+  - With `--icons vector` they become editable Visio shapes instead: a group with one shape per colour/element of draw.io's drawing, recolourable and sharp at any zoom. Drawings with images or text stay pictures.
 - **Shape Data**: `Edit Data` attributes go to Visio Shape Data on shapes, connectors, groups and pages. Hyperlinks (web or other pages) and tooltips (Visio screen tips) are converted too. Placeholders (`%name%`) are resolved.
 
 Everything that is not converted exactly is listed in the report (`--report`), with a summary.
@@ -63,7 +64,7 @@ drawio2vsdx INPUT... [-o OUTPUT] [options]
 | `--scale` | pixels per inch (default 101.6, same as draw.io's VSDX importer) |
 | `--page-size` | use draw.io page size instead of content bounds |
 | `--reroute never\|asneeded\|freely` | how Visio may reroute connectors later (default `never`: keep the draw.io route) |
-| `--icons image\|placeholder` | shapes without a Visio equivalent: picture drawn by draw.io (default) or dashed placeholder |
+| `--icons image\|vector\|placeholder` | shapes without a Visio equivalent: picture drawn by draw.io (default), editable Visio shapes from draw.io's drawing, or dashed placeholder |
 | `--drawio PATH` | draw.io Desktop executable |
 | `--icon-cache DIR` / `--no-icon-cache` | where icon pictures are cached / always render again |
 | `--dpi N` | icon picture resolution (default 288) |

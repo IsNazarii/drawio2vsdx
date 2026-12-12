@@ -70,6 +70,7 @@ class _Writer:
         self.pending_edges: list[tuple[Cell, int, etree._Element]] = []  # edge, ID, placeholder
         self.connection_points = ConnectionPoints()
         self.connects: list[etree._Element] = []
+        self.shape_ids: dict[str, int] = {}  # every written draw.io cell id -> Visio shape ID
 
     def note(self, level: Level, code: str, message: str, cell: str | None = None) -> None:
         if self.report is not None:
@@ -116,6 +117,7 @@ class _Writer:
             geo = ShapeGeometry(PathBuilder().rect(0, 0, g.width, g.height).fill_and_stroke().paths)
         shape, notes = build_shape(self.next_id, c, geo, self.layout)
         self.vertex_ids[c.id] = self.next_id
+        self.shape_ids[c.id] = self.next_id
         self.vertex_shapes[c.id] = shape
         self.next_id += 1
         self.shapes.append(shape)
@@ -154,6 +156,7 @@ class _Writer:
         begin = self.glue(e, r.source, r.source_fixed, r.points[0], "source")
         end = self.glue(e, r.target, r.target_fixed, r.points[-1], "target")
         shape, notes = build_connector(vid, plan, self.layout, begin, end, self.reroute)
+        self.shape_ids[e.id] = vid
         for n in notes:
             self.note(Level.APPROX, "edge-style", n, e.id)
         if e.style.get("jumpStyle") not in (None, "none"):
@@ -176,6 +179,7 @@ class _Writer:
         g = lb.box
         geo = ShapeGeometry(PathBuilder().rect(0, 0, g.width, g.height).fill_and_stroke().paths)
         shape, _ = build_shape(self.next_id, c, geo, self.layout)
+        self.shape_ids[lb.cell.id] = self.next_id
         self.next_id += 1
         return shape
 
@@ -201,7 +205,9 @@ def build_page_contents(
     plans: dict[str, EdgePlan] | None = None,
     edge_notes: dict[str, list[str]] | None = None,
     reroute: str = "never",
+    shape_ids: dict[str, int] | None = None,
 ) -> etree._Element:
+    """``shape_ids``, when given, receives draw.io cell id -> Visio shape ID (tests, tools)."""
     if plans is None:
         from .edge import plan_edges
 
@@ -212,6 +218,8 @@ def build_page_contents(
     for cid in page.top_level:
         w.visit(cid)
     w.finish()
+    if shape_ids is not None:
+        shape_ids.update(w.shape_ids)
     if len(w.shapes):
         root.append(w.shapes)
     if w.connects:

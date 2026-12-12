@@ -42,7 +42,7 @@ class _Template:
     parts: dict[str, bytes] = field(default_factory=dict)  # zip name -> bytes, in template order
 
     @classmethod
-    def load(cls, path: Path | None) -> "_Template":
+    def load(cls, path: Path | None) -> _Template:
         if path is None:
             data = resources.files("drawio2vsdx.template").joinpath("blank.vsdx").read_bytes()
         else:
@@ -81,7 +81,14 @@ def _template_page_sheet(t: _Template, pages_part: str) -> etree._Element | None
     return page.find(v("PageSheet"))
 
 
-def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | None = None, report: Report | None = None) -> None:
+def write_vsdx(
+    doc: Document,
+    out: Path | io.BytesIO,
+    options: WriteOptions | None = None,
+    report: Report | None = None,
+    shape_ids: list[dict[str, int]] | None = None,
+) -> None:
+    """``shape_ids``, when given, receives one {draw.io cell id: Visio shape ID} per page."""
     options = options or WriteOptions()
     t = _Template.load(options.template)
     pages_part = _find_pages_part(t)
@@ -113,7 +120,10 @@ def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | No
         etree.SubElement(pe, v("Rel")).set(f"{{{NS_R}}}id", rid)
         etree.SubElement(pages_rels, f"{{{NS_RELS}}}Relationship", Id=rid, Type=REL_PAGE, Target=fname)
 
-        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout, report, plans, edge_notes, options.reroute))
+        ids: dict[str, int] = {}
+        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids))
+        if shape_ids is not None:
+            shape_ids.append(ids)
         etree.SubElement(ct, f"{{{NS_CT}}}Override", PartName="/" + pages_dir + fname, ContentType=CT_PAGE)
 
     parts[pages_part] = to_bytes(pages_root)

@@ -31,6 +31,7 @@ testpaths = ["tests"]
 markers = [
   "render: needs LibreOffice and/or draw.io Desktop (skipped when not installed)",
   "oracle: needs draw.io Desktop v26.0.16",
+  "visio: needs Microsoft Visio on a Windows machine reachable over SSH (VISIO_SSH)",
 ]
 
 [tool.ruff]

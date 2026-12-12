@@ -1,6 +1,6 @@
-"""IR page -> ``visio/pages/pageN.xml`` and its ``PageSheet``.
+"""Page geometry: draw.io pixels -> Visio inches, and the ``PageSheet``.
 
-Stage 0: pages are written with correct size and no shapes yet.
+Shapes are written by :mod:`.content`.
 """
 
 from __future__ import annotations
@@ -60,13 +60,11 @@ def build_page_sheet(template_sheet: etree._Element | None, layout: PageLayout) 
     sheet = deepcopy(template_sheet) if template_sheet is not None else etree.Element(v("PageSheet"), nsmap=NSMAP)
     set_cell(sheet, "PageWidth", layout.width_in)
     set_cell(sheet, "PageHeight", layout.height_in)
-    set_cell(sheet, "PageScale", 1, "IN_F")
-    set_cell(sheet, "DrawingScale", 1, "IN_F")
+    # 3 = visCustom: keep our page size; 0 (same as printer, Visio's default) would let Visio resize it.
+    set_cell(sheet, "DrawingSizeType", 3)
+    # 1:1 drawing scale; the template's units (e.g. MM from a metric Visio) are kept.
+    scales = {c.get("N"): c for c in sheet.iterchildren(v("Cell")) if c.get("N") in ("PageScale", "DrawingScale")}
+    if len(scales) != 2 or scales["PageScale"].get("V") != scales["DrawingScale"].get("V"):
+        set_cell(sheet, "PageScale", 1, "IN_F")
+        set_cell(sheet, "DrawingScale", 1, "IN_F")
     return sheet
-
-
-def build_page_contents(page: Page, layout: PageLayout) -> etree._Element:
-    root = etree.Element(v("PageContents"), nsmap=NSMAP)
-    root.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
-    # Shapes / Connects are added by later stages; Visio accepts an empty PageContents.
-    return root

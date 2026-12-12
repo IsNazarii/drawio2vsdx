@@ -45,13 +45,44 @@ class Point:
 
 
 @dataclass
+class TextRun:
+    """A run of label text with uniform formatting. ``None`` = inherit from the cell style."""
+
+    text: str
+    bold: bool | None = None
+    italic: bool | None = None
+    underline: bool | None = None
+    strike: bool | None = None
+    color: str | None = None  # "#RRGGBB"
+    size: float | None = None  # px
+    font: str | None = None
+    position: int = 0  # 0 normal, 1 superscript, 2 subscript
+
+
+@dataclass
+class TextParagraph:
+    runs: list[TextRun] = field(default_factory=list)
+    align: str | None = None  # left|center|right|justify; None = cell style
+    bullet: bool = False
+
+    @property
+    def text(self) -> str:
+        return "".join(r.text for r in self.runs)
+
+
+@dataclass
 class Cell:
     id: str
     kind: CellKind
     parent_id: str | None
     layer_id: str | None
     value: str = ""
+    # Effective style: draw.io defaults + named styles + explicit keys (reader.style.resolve_style).
     style: dict[str, str] = field(default_factory=dict)
+    # Only what the file states explicitly (named styles under reader.style.STYLE_NAMES).
+    raw_style: dict[str, str] = field(default_factory=dict)
+    # Label as formatted paragraphs (plain or HTML value parsed by reader.label).
+    label: list[TextParagraph] = field(default_factory=list)
     # Geometry relative to the parent, exactly as stored in draw.io.
     rel_geometry: Rect | None = None
     # Absolute geometry on the page (pixels, Y down). None for edges without geometry.
@@ -108,7 +139,14 @@ def _cell_extent(cell: Cell) -> list[Rect]:
         pts = [p for p in (cell.source_point, cell.target_point) if p is not None] + cell.points
         out.extend(Rect(p.x, p.y, 0, 0) for p in pts)
     elif cell.geometry is not None and not cell.relative:
-        out.append(cell.geometry)
+        g = cell.geometry
+        out.append(g)
+        if cell.label:
+            # labels outside the shape (labelPosition / verticalLabelPosition) occupy the neighbour box
+            dx = {"left": -g.width, "right": g.width}.get(cell.style.get("labelPosition", ""), 0.0)
+            dy = {"top": -g.height, "bottom": g.height}.get(cell.style.get("verticalLabelPosition", ""), 0.0)
+            if dx or dy:
+                out.append(Rect(g.x + dx, g.y + dy, g.width, g.height))
     return out
 
 

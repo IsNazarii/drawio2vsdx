@@ -127,10 +127,61 @@ def check_vsdx(source: Path | bytes) -> list[str]:
                 if sid in shape_ids:
                     problems.append(f"{n}: duplicate shape ID {sid}")
                 shape_ids.add(sid)
+                problems += [f"{n}: shape {sid}: {p}" for p in _check_shape(s)]
             for c in root.iter(f"{_V}Connect"):
                 for attr in ("FromSheet", "ToSheet"):
                     if c.get(attr) not in shape_ids:
                         problems.append(f"{n}: Connect {attr}={c.get(attr)} refers to a missing shape")
+    return problems
+
+
+_SHAPE_ORDER = {"Cell": 0, "Trigger": 1, "Section": 2, "Text": 3, "Data1": 4, "Data2": 4, "Data3": 4, "ForeignData": 5, "Shapes": 6}
+
+
+def _check_shape(shape: etree._Element) -> list[str]:
+    """Shape-level rules Visio enforces but LibreOffice does not."""
+    problems: list[str] = []
+    rank = -1
+    for child in shape:
+        if not isinstance(child.tag, str):
+            continue
+        local = etree.QName(child).localname
+        r = _SHAPE_ORDER.get(local)
+        if r is None:
+            problems.append(f"unexpected element <{local}>")
+            continue
+        if r < rank:
+            problems.append(f"<{local}> out of schema order (Cell*, Trigger*, Section*, Text, ...)")
+        rank = max(rank, r)
+    cell_names = [c.get("N") for c in shape.iterchildren(f"{_V}Cell")]
+    dup = {c for c in cell_names if cell_names.count(c) > 1}
+    if dup:
+        problems.append(f"duplicate cells {sorted(dup)}")
+    rows: dict[str, set[str]] = {}
+    sections: set[tuple[str, str | None]] = set()
+    for sec in shape.iterchildren(f"{_V}Section"):
+        key = (sec.get("N"), sec.get("IX"))
+        if key in sections:
+            problems.append(f"duplicate section {key}")
+        sections.add(key)
+        ixs = [r.get("IX") for r in sec.iterchildren(f"{_V}Row")]
+        if len(ixs) != len(set(ixs)):
+            problems.append(f"section {key}: duplicate Row IX")
+        rank = 0
+        for child in sec:
+            if isinstance(child.tag, str) and etree.QName(child).localname == "Cell" and rank:
+                problems.append(f"section {key}: Cell after Row")
+                break
+            if isinstance(child.tag, str) and etree.QName(child).localname == "Row":
+                rank = 1
+        if sec.get("N") in ("Character", "Paragraph"):
+            rows[sec.get("N")] = set(ixs)
+    text = shape.find(f"{_V}Text")
+    if text is not None:
+        for marker, sec_name in (("cp", "Character"), ("pp", "Paragraph")):
+            for m in text.iter(f"{_V}{marker}"):
+                if m.get("IX") not in rows.get(sec_name, set()):
+                    problems.append(f"<{marker} IX={m.get('IX')}> has no {sec_name} row")
     return problems
 
 

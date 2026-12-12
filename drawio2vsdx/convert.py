@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .ir import Document
 from .reader.parse import parse_file
-from .report import Level, Report
+from .report import Report
 from .writer.package import WriteOptions, write_vsdx
 
 
@@ -56,11 +56,5 @@ def convert(src: Path, dst: Path | io.BytesIO, options: ConvertOptions | None = 
     report = report if report is not None else Report()
     doc = select_pages(parse_file(src), options.pages)
 
-    # Stage 0: shapes are not written yet. Never lose anything silently.
-    for page in doc.pages:
-        n = sum(1 for c in page.cells.values())
-        if n:
-            report.add(Level.UNSUPPORTED, "not-implemented", f"{n} cell(s) not converted yet (stage 0: pages only)", page=page.name)
-
-    write_vsdx(doc, dst, options.write)
+    write_vsdx(doc, dst, options.write, report)
     return report

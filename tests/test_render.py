@@ -16,8 +16,18 @@ from drawio2vsdx.convert import convert
 
 pytestmark = pytest.mark.render
 
-# fixture name -> minimal SSIM. Grows with every stage (stage 0: only empty pages are faithful).
-SSIM_THRESHOLDS: dict[str, float] = {}
+# fixture name -> minimal SSIM against draw.io's own render: (LibreOffice render, draw.io round trip).
+# Measured values minus a margin; grows with every stage. The round trip is lower where
+# draw.io's VSDX importer ignores text block offsets (outside labels, flips); LibreOffice
+# ignores Rounding and renders small pages at low resolution.
+SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
+    "primitives.drawio": (0.85, 0.93),
+    "styles.drawio": (0.70, 0.92),
+    "text.drawio": (0.87, 0.75),
+    "transform.drawio": (0.90, 0.60),
+    "one-page.drawio": (0.70, 0.95),
+    "group.drawio": (0.85, 0.95),
+}
 BLANK_EXPECTED = ["empty.drawio", "empty-diagram-element.drawio"]
 
 
@@ -67,11 +77,12 @@ def test_drawio_roundtrip_imports(fixture_file, drawio, tmp_path):
 
 @pytest.mark.parametrize("name,threshold", sorted(SSIM_THRESHOLDS.items()))
 def test_ssim_against_drawio(name, threshold, soffice, drawio, tmp_path):
+    lo_min, rt_min = threshold
     src = FEATURES / name
     out = tmp_path / "out.vsdx"
     convert(src, out)
     ref = tools.drawio_export(drawio, src, tmp_path / "ref.png", page_index=1)
     lo = tools.soffice_png(soffice, out, tmp_path / "lo")
     rt = tools.drawio_export(drawio, out, tmp_path / "rt.png", page_index=1)
-    assert ssim(ref, lo) >= threshold, "LibreOffice render differs from draw.io"
-    assert ssim(ref, rt) >= threshold, "draw.io round-trip differs from draw.io"
+    assert ssim(ref, lo) >= lo_min, "LibreOffice render differs from draw.io"
+    assert ssim(ref, rt) >= rt_min, "draw.io round-trip differs from draw.io"

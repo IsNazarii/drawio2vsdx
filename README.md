@@ -2,7 +2,8 @@
 
 Convert [draw.io](https://www.drawio.com/) diagrams to Microsoft Visio `.vsdx` files that open in Visio (web and desktop) without repair prompts and stay editable.
 
-> **Status: stage 0 (skeleton).** Pages (names, sizes, multiple pages) are written; shapes, connectors and text are **not converted yet** and are listed in the report. See [docs/BRIEF.md](docs/BRIEF.md) §9 for the roadmap.
+> **Status: stage 1 (shapes and text).** Converted natively: pages; basic shapes (rectangle, rounded, ellipse, rhombus, triangle, hexagon, parallelogram, trapezoid, step, card, note, process, document, cylinder, cloud, internal storage, double ellipse, line, text); fill, outline, dashes, opacity, shadow, gradients (approximated); labels incl. HTML formatting (bold/italic/underline/strike, colour, size, font, alignment, lists), outside labels, vertical text; rotation, flips and `direction`.
+> **Not yet:** connectors (stage 2), real groups/containers/layers (stage 3: children are written as separate shapes), stencil icons and images (stage 4: a dashed placeholder keeps position and label). Everything not converted natively is listed in the report. See [docs/BRIEF.md](docs/BRIEF.md) §9 for the roadmap.
 
 ## Install
 
@@ -59,4 +60,4 @@ Design notes and verified facts: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## License notice
 
-The provisional package template is derived from draw.io (jgraph/drawio, Apache-2.0); see [NOTICE](NOTICE).
+Default styles and the geometry of the basic shapes are derived from draw.io / mxGraph (jgraph/drawio, Apache-2.0); see [NOTICE](NOTICE). The package template (`drawio2vsdx/template/blank.vsdx`) is a blank drawing saved by Visio; replace it with `python scripts/install_template.py FILE.vsdx` (personal metadata is stripped).

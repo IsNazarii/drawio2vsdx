@@ -17,11 +17,12 @@ Converter from draw.io (`.drawio`) to Visio (`.vsdx`). Python package + CLI, Win
 
 As of 2026-12-12:
 
-- **Stage 0 complete** — skeleton: CLI, reader, IR, template-based VSDX writer, tests, CI green.
+- **Stage 0 complete.** **Stage 1 implemented** (awaiting manual check): effective styles with draw.io defaults (`reader/style.py`), HTML/plain labels (`reader/label.py`), primitive geometry registry (`mapping/primitives.py`, `mapping/geometry.py`), Visio shape/text writer (`writer/shape.py`, `writer/text.py`, `writer/content.py`). Decisions D-013…D-027. Edges, groups/containers, stencils/images are reported (stages 2–4).
+- The user has **desktop Visio (licensed)**, no Visio web yet. **Template replaced** by their Visio-saved blank (D-025, `scripts/install_template.py` strips personal metadata — never commit their name). First real topology: `tests/fixtures/real/ring-censored.drawio` (git-ignored, private; network house style: `mxgraph.cisco19.rect` icons, port pills, containers, orthogonal edges with exit/entry points).
 - **Waiting on the user:**
-  1. Manual check in Visio (web) of `out/manual-check/stage0-empty.vsdx` and `out/manual-check/stage0-3pages-cyrillic.vsdx`: must open without a repair prompt; 3 pages "Overview", "Схема мережі", "Empty".
-  2. Reference files from brief §8: `blank.vsdx` saved by Visio (replaces the provisional template derived from draw.io VsdxExport.js, see D-001), ref-basic/connectors/structure/image/data `.vsdx`, and 3–5 real topologies into `tests/fixtures/real/`.
-- **Next: stage 1** — primitives, styles (incl. draw.io defaults), text/HTML labels, rotation/flip. Reference sources: `VsdxExport.js`, `mxVsdxCanvas2D.js`, `importer.js` from jgraph/drawio tag **v24.7.17** (removed by v26.0.16).
-- At session start: ask the user for the manual-check result and §8 files; if not available yet, stage 1 can start on synthetic fixtures + oracle.
+  1. Manual check in desktop Visio: `out/manual-check/stage0-empty.vsdx`, `stage0-3pages-cyrillic.vsdx`, `stage1-all.vsdx` (4 pages: Primitives, Styles, Text, Transform; compare with `stage1-all.drawio`). `out/` is git-ignored: regenerate with the CLI (`stage1-all.drawio` = the four stage-1 fixtures merged).
+  2. Reference files from brief §8: `ref-basic`…`ref-data` (the user will ask colleagues for Visio examples), more real topologies → `tests/fixtures/real/`.
+- **Next: stage 2** — connectors (route, arrows, glue, connection points, labels, reroute behaviour). Close stage-1 [VERIFY]s (D-016/017/021, LinePattern, gradient) on `ref-basic.vsdx` when it arrives.
+- Dev machine notes: Fedora (not Ubuntu); draw.io AppImages extracted in `~/tools` (current + 26.0.16), system LibreOffice; `uv` venv in `.venv`.
 
 The user communicates in Ukrainian.

@@ -12,7 +12,8 @@ from lxml import etree
 
 from ..ir import Cell, CellKind, Document, Layer, Page, Point, Rect
 from .decode import RawDiagram, load_diagrams
-from .style import is_true, parse_style
+from .label import parse_label
+from .style import is_true, parse_style, resolve_style
 
 WRAPPER_TAGS = ("object", "UserObject")
 # Wrapper attributes that are not user data.
@@ -107,7 +108,8 @@ def parse_model(raw: RawDiagram) -> Page:
             parent_id=parent,
             layer_id=None,
             value=value,
-            style=style,
+            style=resolve_style(style, kind == CellKind.EDGE),
+            raw_style=style,
             attributes=attrs,
             visible=elem.get("visible", "1") != "0",
             collapsed=elem.get("collapsed") == "1",
@@ -117,6 +119,7 @@ def parse_model(raw: RawDiagram) -> Page:
         if geo is not None:
             cell.rel_geometry = Rect(_f(geo, "x"), _f(geo, "y"), _f(geo, "width"), _f(geo, "height"))
             cell.relative = geo.get("relative") == "1"
+        cell.label = parse_label(value, cell.style)
         page.cells[cid] = cell
 
     layer_ids = {layer.id for layer in page.layers}

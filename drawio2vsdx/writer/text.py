@@ -1,0 +1,258 @@
+"""Label -> Visio ``Character``/``Paragraph`` sections and ``<Text>`` element; text block placement."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+
+from lxml import etree
+
+from ..ir import TextParagraph
+from ..reader.style import DEFAULT_FONT_COLOR, DEFAULT_SPACING, LINE_HEIGHT, get_float, parse_color
+from .xmlutil import cell, v
+
+# Fonts draw.io uses that Windows does not have (Windows itself substitutes Helvetica -> Arial).
+FONT_MAP = {"helvetica": "Arial", "helvetica neue": "Arial"}
+_XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+_HALIGN = {"left": 0, "start": 0, "center": 1, "right": 2, "end": 2, "justify": 3}
+_VALIGN = {"top": 0, "middle": 1, "bottom": 2}
+# Average advance of Helvetica/Arial glyphs in em (used only to keep non-wrapping labels on one line).
+_EM_WIDTH = 0.55
+_EM_WIDTH_BOLD = 0.6
+
+
+def map_font(name: str | None) -> str:
+    name = (name or "Helvetica").split(",")[0].strip().strip("'\"") or "Helvetica"
+    return FONT_MAP.get(name.lower(), name)
+
+
+@dataclass(frozen=True)
+class CharFormat:
+    font: str
+    size_px: float
+    color: str
+    bold: bool
+    italic: bool
+    underline: bool
+    strike: bool
+    position: int
+    transparency: float
+
+
+def base_format(style: dict[str, str]) -> CharFormat:
+    fs = int(get_float(style, "fontStyle", 0))
+    text_opacity = get_float(style, "textOpacity", 100)  # draw.io: opacity does not apply to labels
+    return CharFormat(
+        font=map_font(style.get("fontFamily")),
+        size_px=get_float(style, "fontSize", 12),
+        color=parse_color(style.get("fontColor"), DEFAULT_FONT_COLOR) or DEFAULT_FONT_COLOR,
+        bold=bool(fs & 1),
+        italic=bool(fs & 2),
+        underline=bool(fs & 4),
+        strike=bool(fs & 8),
+        position=0,
+        transparency=max(0.0, min(1.0, 1 - text_opacity / 100)),
+    )
+
+
+def run_formats(paragraphs: list[TextParagraph], base: CharFormat) -> list[list[tuple[str, CharFormat]]]:
+    out = []
+    for p in paragraphs:
+        runs = []
+        for r in p.runs:
+            f = CharFormat(
+                font=map_font(r.font) if r.font else base.font,
+                size_px=r.size if r.size else base.size_px,
+                color=r.color or base.color,
+                bold=base.bold if r.bold is None else r.bold,
+                italic=base.italic if r.italic is None else r.italic,
+                underline=base.underline if r.underline is None else r.underline,
+                strike=base.strike if r.strike is None else r.strike,
+                position=r.position,
+                transparency=base.transparency,
+            )
+            runs.append((_XML_BAD.sub("", r.text), f))
+        out.append(runs)
+    return out
+
+
+def estimate_size(paragraphs: list[TextParagraph], base: CharFormat) -> tuple[float, float]:
+    """Rough (width, height) in px of unwrapped text."""
+    width, height = 0.0, 0.0
+    for runs in run_formats(paragraphs, base):
+        lw = sum(len(t) * f.size_px * (_EM_WIDTH_BOLD if f.bold else _EM_WIDTH) for t, f in runs)
+        lh = max((f.size_px for _, f in runs), default=base.size_px) * LINE_HEIGHT
+        width, height = max(width, lw), height + lh
+    return width, height
+
+
+def spacing(style: dict[str, str]) -> tuple[float, float, float, float]:
+    """(left, top, right, bottom) label insets in px, as mxText computes them."""
+    s = get_float(style, "spacing", DEFAULT_SPACING)
+    return (
+        s + get_float(style, "spacingLeft", 0),
+        s + get_float(style, "spacingTop", 0),
+        s + get_float(style, "spacingRight", 0),
+        s + get_float(style, "spacingBottom", 0),
+    )
+
+
+def write_text_sections(shape: etree._Element, paragraphs: list[TextParagraph], style: dict[str, str], scale: float) -> etree._Element:
+    """Append Character and Paragraph sections to ``shape``; return the ``<Text>`` element
+    (the caller appends it after all sections, as the schema requires)."""
+    base = base_format(style)
+    formats = run_formats(paragraphs, base)
+
+    char_rows: dict[CharFormat, int] = {}
+    para_rows: dict[tuple[int, bool], int] = {}
+    default_align = _HALIGN.get(style.get("align", "center"), 1)
+
+    def char_ix(f: CharFormat) -> int:
+        if f not in char_rows:
+            char_rows[f] = len(char_rows)
+        return char_rows[f]
+
+    def para_ix(p: TextParagraph) -> int:
+        key = (_HALIGN.get((p.align or "").lower(), default_align), p.bullet)
+        if key not in para_rows:
+            para_rows[key] = len(para_rows)
+        return para_rows[key]
+
+    # Row 0 = format of the first character: readers (LibreOffice) apply row 0 to the
+    # start of the text whatever the first <cp> says.
+    first = next((runs[0][1] for runs in formats if runs), base)
+    char_ix(first)
+    para_ix(TextParagraph())
+
+    text = etree.Element(v("Text"))
+    last_c, last_p = None, None
+    tail: etree._Element | None = None
+
+    def add(s: str) -> None:
+        nonlocal tail
+        if not s:
+            return
+        if tail is None:
+            text.text = (text.text or "") + s
+        else:
+            tail.tail = (tail.tail or "") + s
+
+    def marker(tag: str, ix: int) -> None:
+        nonlocal tail
+        tail = etree.SubElement(text, v(tag), IX=str(ix))
+
+    for i, (p, runs) in enumerate(zip(paragraphs, formats)):
+        # Visio writes <cp> before <pp> at a paragraph start; LibreOffice ignores a <cp>
+        # that follows a leading <pp>.
+        if runs:
+            cix = char_ix(runs[0][1])
+            if cix != last_c:
+                marker("cp", cix)
+                last_c = cix
+        pix = para_ix(p)
+        if pix != last_p:
+            marker("pp", pix)
+            last_p = pix
+        for s, f in runs:
+            cix = char_ix(f)
+            if cix != last_c:
+                marker("cp", cix)
+                last_c = cix
+            add(s)
+        if i < len(paragraphs) - 1:
+            add("\n")
+
+    sec = etree.SubElement(shape, v("Section"), N="Character")
+    for f, ix in char_rows.items():
+        row = etree.SubElement(sec, v("Row"), IX=str(ix))
+        cell(row, "Font", f.font)
+        cell(row, "Color", f.color)
+        if f.transparency:
+            cell(row, "ColorTrans", f.transparency)
+        style_bits = (1 if f.bold else 0) | (2 if f.italic else 0) | (4 if f.underline else 0)
+        cell(row, "Style", style_bits)
+        cell(row, "Case", 0)
+        cell(row, "Pos", f.position)
+        cell(row, "FontScale", 1)
+        cell(row, "Size", f.size_px / scale, "PT")
+        cell(row, "Strikethru", 1 if f.strike else 0)
+    sec = etree.SubElement(shape, v("Section"), N="Paragraph")
+    for (align, bullet), ix in para_rows.items():
+        row = etree.SubElement(sec, v("Row"), IX=str(ix))
+        cell(row, "IndFirst", 0)
+        cell(row, "IndLeft", 0.25 if bullet else 0)
+        cell(row, "IndRight", 0)
+        cell(row, "SpLine", -LINE_HEIGHT)
+        cell(row, "SpBefore", 0)
+        cell(row, "SpAfter", 0)
+        cell(row, "HorzAlign", align)
+        cell(row, "Bullet", 1 if bullet else 0)
+    return text
+
+
+@dataclass
+class TextBlock:
+    """Text block in shape-local px (origin top-left, Y down) + Visio text cells."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    angle: float = 0.0  # radians, Visio orientation
+    valign: int = 1
+    margins: tuple[float, float, float, float] = (0, 0, 0, 0)  # left, top, right, bottom px
+
+
+def text_block(
+    style: dict[str, str],
+    paragraphs: list[TextParagraph],
+    w: float,
+    h: float,
+    shape_margins: tuple[float, float, float, float] = (0, 0, 0, 0),
+) -> TextBlock:
+    """Where draw.io draws the label, as a Visio text block.
+
+    The label box is the shape (``labelPosition``/``verticalLabelPosition`` move it to a
+    neighbouring box of the same size). draw.io does not wrap labels without
+    ``whiteSpace=wrap`` while Visio always wraps at the block width, so such blocks are
+    widened to the estimated text width, anchored according to ``align``.
+    """
+    lp = style.get("labelPosition", "center")
+    vlp = style.get("verticalLabelPosition", "middle")
+    bx = {"left": -w, "right": w}.get(lp, 0.0)
+    by = {"top": -h, "bottom": h}.get(vlp, 0.0)
+    bw, bh = w, h
+    if "labelWidth" in style:
+        lw = get_float(style, "labelWidth", w)
+        bx += (w - lw) / 2
+        bw = lw
+    margins = tuple(a + b for a, b in zip(spacing(style), shape_margins))
+    horizontal = style.get("horizontal", "1") not in ("0", "false")
+    if not horizontal:
+        # text runs bottom-to-top: the block's own width runs along the shape height
+        cx, cy = bx + bw / 2, by + bh / 2
+        bw, bh = bh, bw
+        bx, by = cx - bw / 2, cy - bh / 2
+
+    if horizontal and style.get("whiteSpace") != "wrap" and paragraphs:
+        tw, _ = estimate_size(paragraphs, base_format(style))
+        need = tw + margins[0] + margins[2] + 2  # +2px slack
+        if need > bw:
+            align = style.get("align", "center")
+            if align in ("left", "start"):
+                pass
+            elif align in ("right", "end"):
+                bx -= need - bw
+            else:
+                bx -= (need - bw) / 2
+            bw = need
+    return TextBlock(
+        x=bx,
+        y=by,
+        width=bw,
+        height=bh,
+        angle=0.0 if horizontal else math.pi / 2,
+        valign=_VALIGN.get(style.get("verticalAlign", "middle"), 1),
+        margins=margins,
+    )

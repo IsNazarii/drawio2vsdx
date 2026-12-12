@@ -63,6 +63,104 @@ LAYERS_MODEL = (
 )
 
 
+def vx(cid: str, value: str, style: str, x: float, y: float, w: float, h: float, parent: str = "1") -> str:
+    from xml.sax.saxutils import quoteattr
+
+    return (
+        f'<mxCell id="{cid}" value={quoteattr(value)} style={quoteattr(style)} vertex="1" parent="{parent}">'
+        f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>'
+    )
+
+
+def grid(items: list[tuple[str, str, float, float]], cols: int = 4, cell_w: float = 160, cell_h: float = 120) -> str:
+    """items: (label, style, w, h) laid out on a grid, ids s1..sN."""
+    out = []
+    for i, (label, style, w, h) in enumerate(items):
+        cx, cy = 40 + (i % cols) * cell_w, 40 + (i // cols) * cell_h
+        out.append(vx(f"s{i + 1}", label, style, cx + (cell_w - 40 - w) / 2, cy + (cell_h - 40 - h) / 2, w, h))
+    return "".join(out)
+
+
+# Styles exactly as the draw.io "General"/"Flowchart" palettes create them.
+PRIMITIVES = [
+    ("Rectangle", "rounded=0;whiteSpace=wrap;html=1;", 120, 60),
+    ("Rounded", "rounded=1;whiteSpace=wrap;html=1;", 120, 60),
+    ("Ellipse", "ellipse;whiteSpace=wrap;html=1;", 120, 80),
+    ("Rhombus", "rhombus;whiteSpace=wrap;html=1;", 80, 80),
+    ("Triangle", "triangle;whiteSpace=wrap;html=1;", 60, 80),
+    ("Hexagon", "shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;fixedSize=1;", 120, 80),
+    ("Parallelogram", "shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;", 120, 60),
+    ("Trapezoid", "shape=trapezoid;perimeter=trapezoidPerimeter;whiteSpace=wrap;html=1;fixedSize=1;", 120, 60),
+    ("Cylinder", "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;", 60, 80),
+    ("Cloud", "ellipse;shape=cloud;whiteSpace=wrap;html=1;", 120, 80),
+    ("Process", "shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;", 120, 60),
+    ("Document", "shape=document;whiteSpace=wrap;html=1;boundedLbl=1;", 120, 80),
+    ("Text", "text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;", 60, 30),
+    ("Step", "shape=step;perimeter=stepPerimeter;whiteSpace=wrap;html=1;fixedSize=1;", 120, 60),
+    ("Card", "shape=card;whiteSpace=wrap;html=1;", 80, 80),
+    ("Note", "shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;darkOpacity=0.05;", 80, 80),
+    ("Storage", "shape=internalStorage;whiteSpace=wrap;html=1;backgroundOutline=1;", 80, 80),
+    ("Double", "ellipse;shape=doubleEllipse;whiteSpace=wrap;html=1;", 80, 80),
+    ("", "line;strokeWidth=2;html=1;", 120, 10),
+    ("Data", "shape=cylinder;whiteSpace=wrap;html=1;", 60, 80),
+]
+
+STYLES = [
+    ("blue", "rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;", 120, 60),
+    ("green", "rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;", 120, 60),
+    ("no fill", "rounded=0;whiteSpace=wrap;html=1;fillColor=none;", 120, 60),
+    ("no line", "rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=none;", 120, 60),
+    ("thick", "rounded=0;whiteSpace=wrap;html=1;strokeWidth=4;strokeColor=#b85450;", 120, 60),
+    ("dashed", "rounded=0;whiteSpace=wrap;html=1;dashed=1;", 120, 60),
+    ("dotted", "ellipse;whiteSpace=wrap;html=1;dashed=1;dashPattern=1 2;strokeWidth=2;", 120, 60),
+    ("opacity 50", "rounded=0;whiteSpace=wrap;html=1;fillColor=#000000;opacity=50;fontColor=#FFFFFF;", 120, 60),
+    ("arc 50", "rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#fff2cc;strokeColor=#d6b656;", 120, 60),
+    ("shadow", "rounded=0;whiteSpace=wrap;html=1;shadow=1;", 120, 60),
+    ("gradient", "rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;gradientColor=#7ea6e0;strokeColor=#6c8ebf;", 120, 60),
+    ("light-dark", "rounded=0;whiteSpace=wrap;html=1;fillColor=light-dark(#e1d5e7,#3a2b40);strokeColor=#9673a6;", 120, 60),
+]
+
+TEXTS = [
+    ("plain\nmultiline", "rounded=0;whiteSpace=wrap;", 140, 60),
+    ("<b>Bold</b> <i>italic</i> <u>under</u>", "rounded=0;whiteSpace=wrap;html=1;", 140, 60),
+    ("Big 18", "rounded=0;whiteSpace=wrap;html=1;fontSize=18;fontStyle=1;", 140, 60),
+    ("Red Courier", "rounded=0;whiteSpace=wrap;html=1;fontColor=#FF0000;fontFamily=Courier New;", 140, 60),
+    ("left top", "rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;", 140, 60),
+    ("right bottom", "rounded=0;whiteSpace=wrap;html=1;align=right;verticalAlign=bottom;", 140, 60),
+    ("label below", "ellipse;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;", 60, 60),
+    ("label right", "rounded=0;whiteSpace=wrap;html=1;labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;", 40, 40),
+    ("<div>first line</div><div><font color=\"#0000ff\" style=\"font-size: 16px;\">blue 16</font></div>", "rounded=0;whiteSpace=wrap;html=1;", 140, 60),
+    ("a long label that does not wrap", "rounded=0;html=1;", 80, 40),
+    ("vertical", "rounded=0;whiteSpace=wrap;html=1;horizontal=0;", 40, 100),
+    ("Комутатор ядра", "rounded=1;whiteSpace=wrap;html=1;", 140, 60),
+    ('<font style="font-size: 28px;">28</font>', "rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fontColor=#1565C0;", 140, 60),
+]
+
+TRANSFORMS = [
+    ("rot 30", "rounded=0;whiteSpace=wrap;html=1;rotation=30;", 120, 60),
+    ("rot -45", "triangle;whiteSpace=wrap;html=1;rotation=-45;", 60, 80),
+    ("flipH", "shape=step;perimeter=stepPerimeter;whiteSpace=wrap;html=1;fixedSize=1;flipH=1;", 120, 60),
+    ("flipV", "shape=document;whiteSpace=wrap;html=1;boundedLbl=1;flipV=1;", 120, 80),
+    ("south", "triangle;whiteSpace=wrap;html=1;direction=south;", 80, 60),
+    ("north", "triangle;whiteSpace=wrap;html=1;direction=north;", 80, 60),
+    ("west", "shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;direction=west;", 120, 60),
+    ("rot 90", "ellipse;shape=cloud;whiteSpace=wrap;html=1;rotation=90;", 120, 80),
+    ("flipV below", "triangle;whiteSpace=wrap;html=1;flipV=1;verticalLabelPosition=bottom;verticalAlign=top;direction=north;", 60, 40),
+    ("flipH right", "shape=step;whiteSpace=wrap;html=1;fixedSize=1;flipH=1;labelPosition=right;verticalLabelPosition=middle;align=left;", 40, 40),
+]
+
+EDGE = (
+    vx("a", "A", "rounded=0;whiteSpace=wrap;html=1;", 40, 40, 120, 60)
+    + vx("b", "B", "rounded=0;whiteSpace=wrap;html=1;", 280, 40, 120, 60)
+    + '<mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>'
+)
+
+UNSUPPORTED = (
+    vx("r1", "Router", "sketch=0;points=[];verticalLabelPosition=bottom;html=1;verticalAlign=top;aspect=fixed;align=center;pointerEvents=1;shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;", 40, 40, 50, 34)
+    + vx("i1", "", "shape=image;html=1;verticalAlign=top;verticalLabelPosition=bottom;labelBackgroundColor=#ffffff;imageAspect=0;aspect=fixed;image=https://example.invalid/x.png", 160, 40, 40, 40)
+)
+
+
 def png_with_text(keyword: str, text: str) -> bytes:
     """Minimal 1x1 white PNG with a tEXt chunk (what draw.io writes for .drawio.png)."""
 
@@ -106,6 +204,12 @@ FIXTURES: dict[str, str | bytes] = {
     "group.drawio": mxfile(("p1", "Group", model(GROUP))),
     "userobject.drawio": mxfile(("p1", "Data", model(USEROBJ))),
     "layers.drawio": mxfile(("p1", "Layers", LAYERS_MODEL)),
+    "primitives.drawio": mxfile(("p1", "Primitives", model(grid(PRIMITIVES)))),
+    "styles.drawio": mxfile(("p1", "Styles", model(grid(STYLES)))),
+    "text.drawio": mxfile(("p1", "Text", model(grid(TEXTS, cols=3, cell_w=200)))),
+    "transform.drawio": mxfile(("p1", "Transform", model(grid(TRANSFORMS)))),
+    "edge-basic.drawio": mxfile(("p1", "Edge", model(EDGE))),
+    "unsupported.drawio": mxfile(("p1", "Unsupported", model(UNSUPPORTED))),
     "cyrillic.drawio": mxfile(("p1", "Сторінка 1", model(RECT.replace('value="Box"', 'value="Комутатор ядра"')))),
 }
 

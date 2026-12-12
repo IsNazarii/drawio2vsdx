@@ -19,7 +19,9 @@ from pathlib import Path
 from lxml import etree
 
 from ..ir import Document
-from .page import DEFAULT_SCALE, build_page_contents, build_page_sheet, compute_layout
+from ..report import Report
+from .content import build_page_contents
+from .page import DEFAULT_SCALE, build_page_sheet, compute_layout
 from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_PAGE, REL_PAGES, to_bytes, v
 
 PAGES_DIR = "visio/pages/"
@@ -77,7 +79,7 @@ def _template_page_sheet(t: _Template, pages_part: str) -> etree._Element | None
     return page.find(v("PageSheet"))
 
 
-def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | None = None) -> None:
+def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | None = None, report: Report | None = None) -> None:
     options = options or WriteOptions()
     t = _Template.load(options.template)
     pages_part = _find_pages_part(t)
@@ -108,13 +110,13 @@ def write_vsdx(doc: Document, out: Path | io.BytesIO, options: WriteOptions | No
         etree.SubElement(pe, v("Rel")).set(f"{{{NS_R}}}id", rid)
         etree.SubElement(pages_rels, f"{{{NS_RELS}}}Relationship", Id=rid, Type=REL_PAGE, Target=fname)
 
-        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout))
+        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout, report))
         etree.SubElement(ct, f"{{{NS_CT}}}Override", PartName="/" + pages_dir + fname, ContentType=CT_PAGE)
 
     parts[pages_part] = to_bytes(pages_root)
     parts[_rels_name(pages_part)] = to_bytes(pages_rels)
     parts["[Content_Types].xml"] = to_bytes(ct)
-    _fix_app_props(parts, doc)
+    _fix_app_props(parts, names)
 
     order = ["[Content_Types].xml"] + [n for n in parts if n != "[Content_Types].xml"]
     buf = io.BytesIO()
@@ -142,16 +144,36 @@ def unique_page_names(names: list[str]) -> list[str]:
     return out
 
 
-def _fix_app_props(parts: dict[str, bytes], doc: Document) -> None:
-    """Visio lists page names in docProps/app.xml; a stale list is dropped rather than kept wrong."""
+NS_EP = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+NS_VT = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"
+
+
+def _fix_app_props(parts: dict[str, bytes], page_names: list[str]) -> None:
+    """``docProps/app.xml`` lists the pages (``HeadingPairs``/``TitlesOfParts``) the way
+    Visio writes it. The template's heading label (localised, e.g. "Сторінки") is kept;
+    without one the list is dropped (the elements are optional)."""
     name = "docProps/app.xml"
     if name not in parts:
         return
     root = etree.fromstring(parts[name], _PARSER)
-    changed = False
+    heading = None
     for child in list(root):
+        if etree.QName(child).localname == "HeadingPairs":
+            first = child.find(f".//{{{NS_VT}}}lpstr")
+            heading = first.text if first is not None else None
         if etree.QName(child).localname in ("HeadingPairs", "TitlesOfParts"):
             root.remove(child)
-            changed = True
-    if changed:
-        parts[name] = to_bytes(root)
+    if heading:
+        anchor = next((c for c in root if etree.QName(c).localname == "ScaleCrop"), None)
+        idx = list(root).index(anchor) + 1 if anchor is not None else len(root)
+        hp = etree.Element(f"{{{NS_EP}}}HeadingPairs")
+        vec = etree.SubElement(hp, f"{{{NS_VT}}}vector", size="2", baseType="variant")
+        etree.SubElement(etree.SubElement(vec, f"{{{NS_VT}}}variant"), f"{{{NS_VT}}}lpstr").text = heading
+        etree.SubElement(etree.SubElement(vec, f"{{{NS_VT}}}variant"), f"{{{NS_VT}}}i4").text = str(len(page_names))
+        tp = etree.Element(f"{{{NS_EP}}}TitlesOfParts")
+        vec = etree.SubElement(tp, f"{{{NS_VT}}}vector", size=str(len(page_names)), baseType="lpstr")
+        for n in page_names:
+            etree.SubElement(vec, f"{{{NS_VT}}}lpstr").text = n
+        root.insert(idx, hp)
+        root.insert(idx + 1, tp)
+    parts[name] = to_bytes(root)

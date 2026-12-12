@@ -37,11 +37,14 @@ REROUTE = {"never": 2, "asneeded": 1, "freely": 0}
 ARROWS: dict[tuple[str, bool], int] = {
     ("none", True): 0, ("none", False): 0,
     ("open", True): 1, ("open", False): 1,
+    ("openThin", True): 7, ("openThin", False): 7,
     ("block", True): 4, ("block", False): 14,
     ("classic", True): 5, ("classic", False): 17,
     ("oval", True): 10, ("oval", False): 20,
-    ("diamond", True): 11, ("diamond", False): 22,
+    ("box", True): 11, ("box", False): 21,
+    ("diamond", False): 22,
     ("blockThin", True): 2, ("blockThin", False): 15,
+    ("doubleBlock", True): 39, ("doubleBlock", False): 40,
     ("dash", True): 23, ("dash", False): 23,
     ("ERone", True): 24, ("ERone", False): 24,
     ("ERmandOne", True): 25, ("ERmandOne", False): 25,
@@ -51,14 +54,14 @@ ARROWS: dict[tuple[str, bool], int] = {
     ("ERzeroToOne", True): 30, ("ERzeroToOne", False): 30,
     ("openAsync", True): 9, ("openAsync", False): 9,
 }
+# Indices checked against Visio's own rendering of arrows 0..45 (tests/visio/refs/arrows.ps1,
+# D-037). Visio has no filled diamond: a filled draw.io diamond becomes the outline one.
 # draw.io markers without a Visio counterpart -> closest arrow (reported as approx).
 ARROW_FALLBACK = {
-    "openThin": "open",
+    "diamond": "diamond",  # filled -> outline (see above)
     "classicThin": "classic",
     "diamondThin": "diamond",
     "async": "openAsync",
-    "doubleBlock": "block",
-    "box": "block",
     "halfCircle": "oval",
     "circle": "oval",
     "circlePlus": "oval",
@@ -77,8 +80,11 @@ def arrow_index(name: str | None, filled: bool) -> tuple[int, str | None]:
     if (name, filled) in ARROWS:
         return ARROWS[(name, filled)], None
     alt = ARROW_FALLBACK.get(name)
+    if alt == name:
+        return ARROWS[(alt, False)], f"filled '{name}' arrow drawn as an outline (Visio has no filled one)"
     if alt is not None:
-        return ARROWS[(alt, filled)], f"arrow '{name}' drawn as Visio '{alt}' arrow"
+        key = (alt, filled) if (alt, filled) in ARROWS else (alt, not filled)
+        return ARROWS[key], f"arrow '{name}' drawn as Visio '{alt}' arrow"
     return ARROWS[("classic", filled)], f"arrow '{name}' unknown: classic arrow written"
 
 

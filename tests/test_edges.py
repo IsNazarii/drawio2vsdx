@@ -236,8 +236,15 @@ def test_arrow_table():
     assert arrow_index("block", False) == (14, None)
     assert arrow_index("none", True) == (0, None)
     assert arrow_index("ERmany", True) == (27, None)
-    idx, note = arrow_index("openThin", True)
-    assert idx == 1 and "openThin" in note
+    # checked against Visio's own arrows 0..45 (D-037)
+    assert arrow_index("openThin", True) == (7, None)
+    assert arrow_index("box", True) == (11, None) and arrow_index("box", False) == (21, None)
+    assert arrow_index("doubleBlock", True) == (39, None) and arrow_index("doubleBlock", False) == (40, None)
+    assert arrow_index("diamond", False) == (22, None)
+    idx, note = arrow_index("diamond", True)  # Visio has no filled diamond (11 is a square)
+    assert idx == 22 and "outline" in note
+    idx, note = arrow_index("async", False)
+    assert idx == 9 and "async" in note
     idx, note = arrow_index("nonsense", True)
     assert idx == 5 and "unknown" in note
     assert arrow_size(6) == 2 and arrow_size(2) == 0 and arrow_size(12) == 4 and arrow_size(100) == 6
@@ -250,7 +257,9 @@ def test_arrows_and_line_styles_written():
     ar = [s for s in _connectors(page) if _val(s, "EndArrow") == 4 and _val(s, "BeginArrow") == 14]
     assert ar
     approx = {(e.cell, e.code) for e in report.entries}
-    assert ("ar6", "edge-style") in approx  # openThin
+    assert ("ar4", "edge-style") in approx  # filled diamond -> outline
+    assert ("ar9", "edge-style") in approx  # async
+    assert ("ar6", "edge-style") not in approx  # openThin = Visio 7
     assert ("v7", "edge-style") in approx  # flow animation
     dashed = [s for s in conns.values() if _cell(s, "LinePattern") is not None and _val(s, "LinePattern") in (2, 3)]
     assert len(dashed) == 3  # dashed, dotted and flowAnimation (drawn dashed)

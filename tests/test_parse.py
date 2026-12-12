@@ -34,5 +34,6 @@ def test_layers():
     page = parse_file(FEATURES / "layers.drawio").pages[0]
     assert [(l.name, l.visible) for l in page.layers] == [("", True), ("Overlay", True), ("Hidden", False)]
     assert page.cells["y"].layer_id == "L2"
-    assert page.cells["z"].visible is False
+    # cells of a hidden layer stay visible in the IR: the writer puts them on a hidden Visio layer
+    assert page.cells["z"].visible is True and page.cells["z"].layer_id == "L3"
     assert page.top_level == ["x", "y", "z"]

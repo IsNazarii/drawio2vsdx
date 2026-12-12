@@ -217,6 +217,8 @@ class ConnectionPoints:
             anchor = next((s for s in shape.iterchildren(v("Section")) if s.get("N") == "Geometry"), None)
             if anchor is None:
                 anchor = shape.find(v("Text"))
+            if anchor is None:
+                anchor = shape.find(v("Shapes"))  # a Visio group (draw.io group as glue target)
             if anchor is not None:
                 anchor.addprevious(sec)
             else:

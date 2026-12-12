@@ -59,7 +59,7 @@ def _convert(name: str, **write) -> tuple[etree._Element, Report, bytes]:
 
 
 def _shapes(page):
-    return page.findall("v:Shapes/v:Shape", NS)
+    return page.findall(".//v:Shape", NS)  # including members of groups
 
 
 def _connectors(page):

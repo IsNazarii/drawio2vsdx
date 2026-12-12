@@ -3,11 +3,16 @@
 Vertices with native geometry and edges (dynamic connectors glued with ``<Connects>``,
 see :mod:`.edge`). Everything else is reported, never silently dropped:
 
-* groups and containers are flattened: children become top-level shapes at their
-  absolute positions -> ``approx`` (stage 3 writes real Visio groups);
+* a vertex with children (draw.io group, container, swimlane, table) -> Visio group
+  (``Type="Group"``): the parent's own drawing first (none for a plain draw.io group),
+  then the children in group coordinates, scaling with the group like Visio's own groups.
+  Edges stay on the page (glued to the shapes inside groups), right after the outermost
+  group that holds them;
+* draw.io layers -> Visio layers (``LayerMember``; hidden/locked layers stay hidden/locked)
+  when the page has more than the one default layer;
 * shapes without native geometry -> dashed placeholder box keeping position and label
   -> ``unsupported`` (stage 4: rendered image);
-* hidden cells / hidden layers -> skipped -> ``info``.
+* hidden cells -> skipped -> ``info``.
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ from lxml import etree
 
 from ..ir import Cell, CellKind, Page, Rect
 from ..mapping.geometry import PathBuilder, ShapeGeometry
-from ..mapping.primitives import build_geometry, shape_name
+from ..mapping.primitives import build_geometry, shape_name, table_lines
 from ..reader.style import parse_color, style_names
 from ..report import Level, Report
 from .edge import (
@@ -31,7 +36,7 @@ from .edge import (
 )
 from .page import PageLayout
 from .shape import build_shape
-from .xmlutil import NSMAP, v
+from .xmlutil import NSMAP, cell, fmt, v
 
 # Not drawable shapes that only hold a label (draw.io draws nothing but the text).
 _PLACEHOLDER_STYLE = {"fillColor": "#F2F2F2", "strokeColor": "#999999", "dashed": "1", "rounded": "0", "shadow": "0"}
@@ -71,12 +76,28 @@ class _Writer:
         self.connection_points = ConnectionPoints()
         self.connects: list[etree._Element] = []
         self.shape_ids: dict[str, int] = {}  # every written draw.io cell id -> Visio shape ID
+        # draw.io layer id -> Visio layer index (empty: no Visio layers on this page)
+        self.layers: dict[str, int] = {ly.id: i for i, ly in enumerate(page.layers)} if uses_layers(page) else {}
+        self.hidden_layers = {ly.id for ly in page.layers if not ly.visible}
 
     def note(self, level: Level, code: str, message: str, cell: str | None = None) -> None:
         if self.report is not None:
             self.report.add(level, code, message, page=self.page.name, cell=cell)
 
-    def visit(self, cid: str) -> None:
+    # --- layers ------------------------------------------------------------------------------
+    def layer_member(self, shape: etree._Element, c: Cell, extra: Cell | None = None) -> None:
+        if not self.layers:
+            return
+        idx = {self.layers[c.layer_id]} if c.layer_id in self.layers else set()
+        if extra is not None and extra.layer_id in self.layers:
+            # Visio shows a shape while any of its layers is visible: to hide a line with its
+            # hidden terminal (as draw.io does) it goes on that layer only (checked in Visio)
+            idx = {self.layers[extra.layer_id]}
+        if idx:
+            insert_cell(shape, "LayerMember", ";".join(str(i) for i in sorted(idx)))
+
+    # --- vertices and groups ------------------------------------------------------------------
+    def visit(self, cid: str, into: etree._Element, layout: PageLayout) -> None:
         c = self.page.cells.get(cid)
         if c is None:
             return
@@ -84,25 +105,109 @@ class _Writer:
             self.note(Level.INFO, "hidden", "hidden cell skipped", c.id)
             return
         if c.kind == CellKind.EDGE:
-            # written after all vertices (glue needs their IDs); the slot keeps the z-order
+            # written after all vertices (glue needs their IDs), on the page itself; the slot
+            # keeps the z-order (after the outermost group that holds the edge)
             slot = etree.Comment(f"edge {c.id}")
             self.shapes.append(slot)
             self.pending_edges.append((c, self.next_id, slot))
             self.next_id += 1
             return
         if c.collapsed:
-            self.note(Level.APPROX, "collapsed", "collapsed cell written expanded", c.id)
-        if _is_invisible_group(c):
-            if c.children:
-                self.note(Level.APPROX, "group-flattened", "group written as separate shapes (stage 3: Visio groups)", c.id)
-        else:
-            self.vertex(c)
-            if c.children and any(self.page.cells[ch].kind != CellKind.EDGE for ch in c.children if ch in self.page.cells):
-                self.note(Level.APPROX, "container-flattened", "children written as separate shapes (stage 3: containers)", c.id)
-        for ch in c.children:
-            self.visit(ch)
+            self.note(Level.APPROX, "collapsed", "collapsed container written expanded (its children are shown)", c.id)
+        members = [ch for ch in c.children if ch in self.page.cells and self.page.cells[ch].kind != CellKind.EDGE and self.page.cells[ch].visible]
+        if not members:
+            if _is_invisible_group(c):
+                for ch in c.children:  # only edges or hidden cells
+                    self.visit(ch, into, layout)
+                return
+            self.vertex(c, into, layout)
+            for ch in c.children:
+                self.visit(ch, into, layout)
+            return
+        self.group(c, into, layout)
 
-    def vertex(self, c: Cell) -> None:
+    def group(self, c: Cell, into: etree._Element, layout: PageLayout) -> None:
+        frame = self.subtree_bounds(c)
+        s = layout.scale
+        gid = self.next_id
+        self.next_id += 1
+        g = etree.SubElement(into, v("Shape"), ID=str(gid), Type="Group", LineStyle="0", FillStyle="0", TextStyle="0")
+        gw, gh = frame.width / s, frame.height / s
+        cell(g, "PinX", layout.x(frame.x + frame.width / 2))
+        cell(g, "PinY", layout.y(frame.y + frame.height / 2))
+        cell(g, "Width", gw)
+        cell(g, "Height", gh)
+        cell(g, "LocPinX", gw / 2, formula="Width*0.5")
+        cell(g, "LocPinY", gh / 2, formula="Height*0.5")
+        cell(g, "Angle", 0)
+        cell(g, "FlipX", 0)
+        cell(g, "FlipY", 0)
+        cell(g, "ResizeMode", 0)
+        cell(g, "ObjType", 8)  # as Visio's groups; 1 when glued (finish)
+        self.layer_member(g, c)
+        self.shape_ids[c.id] = gid
+        inner = etree.SubElement(g, v("Shapes"))
+        sub = PageLayout(scale=s, origin_x=frame.x, origin_y=frame.y, width_in=gw, height_in=gh)
+        if _is_invisible_group(c):
+            # a draw.io group draws nothing itself: edges glue to the Visio group
+            self.vertex_ids[c.id] = gid
+            self.vertex_shapes[c.id] = g
+            self.shape_ids[c.id] = gid
+        else:
+            self.vertex(c, inner, sub)
+            if shape_name(c.style) == "table":
+                self.table_lines(c, inner)
+        for ch in c.children:
+            self.visit(ch, inner, sub)
+        if not len(inner):
+            g.remove(inner)
+        _member_formulas(inner, gid, gw, gh)
+
+    def subtree_bounds(self, c: Cell) -> Rect:
+        """Area of a cell and all its visible descendants (vertices) - the Visio group frame."""
+        box: Rect | None = None
+        stack = [c.id]
+        while stack:
+            x = self.page.cells.get(stack.pop())
+            if x is None or not x.visible or x.kind == CellKind.EDGE:
+                continue
+            if x.geometry is not None and not (x.relative and x.geometry.width == 0 and x.geometry.height == 0):
+                for r in _vertex_extent(x):
+                    box = r if box is None else box.union(r)
+            stack.extend(x.children)
+        if box is None:
+            g = c.geometry or Rect()
+            box = Rect(g.x, g.y, max(g.width, 1), max(g.height, 1))
+        return Rect(box.x, box.y, max(box.width, 0.01), max(box.height, 0.01))
+
+    def table_lines(self, t: Cell, inner: etree._Element) -> None:
+        """Row and column lines of a draw.io table, drawn by the table shape itself."""
+        tg = t.geometry
+        rows = []
+        for rid in t.children:
+            r = self.page.cells.get(rid)
+            if r is None or r.kind == CellKind.EDGE or r.geometry is None:
+                continue
+            xs = sorted(self.page.cells[ch].geometry.x - tg.x for ch in r.children if ch in self.page.cells and self.page.cells[ch].geometry is not None)
+            rows.append((r.geometry.y - tg.y, r.geometry.height, 0.0, xs))
+        rows.sort()
+        paths = table_lines(t.style, rows, tg.width)
+        shape = self.vertex_shapes.get(t.id)
+        if shape is None or not paths:
+            return
+        from .shape import geometry_sections
+
+        first = sum(1 for _ in shape.iterchildren(v("Section")) if _.get("N") == "Geometry")
+        text = shape.find(v("Text"))
+        tmp = etree.Element(v("Shape"))
+        geometry_sections(tmp, ShapeGeometry(paths), tg.width, tg.height, self.layout.scale, first_ix=first)
+        for sec in list(tmp):
+            if text is not None:
+                text.addprevious(sec)
+            else:
+                shape.append(sec)
+
+    def vertex(self, c: Cell, into: etree._Element, layout: PageLayout) -> None:
         g = c.geometry
         if g is None:
             self.note(Level.WARNING, "no-geometry", "vertex without geometry skipped", c.id)
@@ -115,18 +220,33 @@ class _Writer:
             self.note(Level.UNSUPPORTED, "shape-placeholder", f"shape '{name}' has no native geometry yet: dashed placeholder (stage 4: image)", c.id)
             c = _placeholder(c)
             geo = ShapeGeometry(PathBuilder().rect(0, 0, g.width, g.height).fill_and_stroke().paths)
-        shape, notes = build_shape(self.next_id, c, geo, self.layout)
+        shape, notes = build_shape(self.next_id, c, geo, layout)
+        self.layer_member(shape, c)
         self.vertex_ids[c.id] = self.next_id
         self.shape_ids[c.id] = self.next_id
         self.vertex_shapes[c.id] = shape
         self.next_id += 1
-        self.shapes.append(shape)
+        into.append(shape)
         for n in notes:
             self.note(Level.APPROX, "style", n, c.id)
 
     # --- edges ---------------------------------------------------------------------------
+    def _descendants(self, cid: str) -> set[str]:
+        out: set[str] = set()
+        stack = list(self.page.cells[cid].children)
+        while stack:
+            x = stack.pop()
+            if x in out or x not in self.page.cells:
+                continue
+            out.add(x)
+            stack.extend(self.page.cells[x].children)
+        return out
+
     def glue(self, e: Cell, terminal: str | None, fixed: bool, point, end: str) -> Glue | None:
         if not terminal:
+            return None
+        if terminal in getattr(self, "unglue_groups", ()):
+            self.note(Level.APPROX, "edge-unglued", f"{end} end not glued: its terminal is a group whose members have glued lines (Visio cannot keep both)", e.id)
             return None
         sheet = self.vertex_ids.get(terminal)
         if sheet is None:
@@ -139,12 +259,15 @@ class _Writer:
         return Glue(sheet, self.connection_points.add(terminal, fx, fy))
 
     def edge(self, e: Cell, vid: int, slot: etree._Element) -> None:
+        hidden_layer_terminal = None
         for t in (e.source_id, e.target_id):
             tc = self.page.cells.get(t or "")
             if tc is not None and not tc.visible:
                 self.note(Level.INFO, "hidden", "edge to a hidden cell skipped (draw.io does not draw it)", e.id)
                 slot.getparent().remove(slot)
                 return
+            if tc is not None and tc.layer_id in self.hidden_layers:
+                hidden_layer_terminal = tc  # draw.io hides the edge with its terminal
         plan = self.plans.get(e.id)
         for n in self.edge_notes.get(e.id, []):
             self.note(Level.APPROX, "edge-route", n, e.id)
@@ -156,6 +279,7 @@ class _Writer:
         begin = self.glue(e, r.source, r.source_fixed, r.points[0], "source")
         end = self.glue(e, r.target, r.target_fixed, r.points[-1], "target")
         shape, notes = build_connector(vid, plan, self.layout, begin, end, self.reroute)
+        self.layer_member(shape, e, hidden_layer_terminal)
         self.shape_ids[e.id] = vid
         for n in notes:
             self.note(Level.APPROX, "edge-style", n, e.id)
@@ -165,6 +289,7 @@ class _Writer:
         # extra labels: separate text shapes right after the connector
         for lb in plan.labels[1:]:
             text = self.label_shape(lb)
+            self.layer_member(text, e, hidden_layer_terminal)
             follow_connector(text, vid, lb, plan, self.layout)
             slot.addprevious(text)
             self.note(Level.APPROX, "edge-label", "additional edge label written as a separate text shape that follows the line", lb.cell.id)
@@ -184,9 +309,79 @@ class _Writer:
         return shape
 
     def finish(self) -> None:
+        # Visio cannot do both: a glued group must be placeable (ObjType=1), but then lines
+        # glued to its members stop following them (checked in Visio, D-038). Members win.
+        terms = set()
+        for e, _, _ in self.pending_edges:
+            plan = self.plans.get(e.id)
+            if plan is not None:
+                terms |= {plan.route.source, plan.route.target}
+        terms.discard(None)
+        self.unglue_groups = {
+            cid for cid in terms
+            if cid in self.vertex_shapes and self.vertex_shapes[cid].get("Type") == "Group" and self._descendants(cid) & terms
+        }
         for e, vid, slot in self.pending_edges:
             self.edge(e, vid, slot)
+        # Visio marks glue targets as placeable (ObjType=1). Without it a connector glued to a
+        # member of a group does not follow when the member or the group moves.
+        targets = {int(c.get("ToSheet")) for c in self.connects}
+        # (A glued group too: Visio writes 1 instead of its usual 8 and only then moves the line.)
+        for shape in self.vertex_shapes.values():
+            if int(shape.get("ID")) not in targets:
+                continue
+            obj = shape.find(v("Cell") + "[@N='ObjType']")
+            if obj is None:
+                insert_cell(shape, "ObjType", 1)
+            else:
+                obj.set("V", "1")
         self.connection_points.apply(self.vertex_shapes, self.page, self.layout.scale)
+
+
+def uses_layers(page: Page) -> bool:
+    """Visio layers are written unless the page has only draw.io's single default layer."""
+    if len(page.layers) > 1:
+        return True
+    return any(ly.name or not ly.visible or ly.locked for ly in page.layers)
+
+
+def layer_names(page: Page) -> list[str]:
+    """Visio layer names (unique, non-empty): draw.io shows an unnamed first layer as 'Background'."""
+    out: list[str] = []
+    for i, ly in enumerate(page.layers):
+        base = ly.name.strip() or ("Background" if i == 0 else f"Layer {i + 1}")
+        name, n = base, 2
+        while name.lower() in (o.lower() for o in out):
+            name, n = f"{base} ({n})", n + 1
+        out.append(name)
+    return out
+
+
+def insert_cell(shape: etree._Element, name: str, value) -> etree._Element:
+    """Add a shape-level ``<Cell>`` before the first ``Section``/``Text``/``Shapes`` child."""
+    el = etree.Element(v("Cell"), N=name, V=fmt(value))
+    anchor = next((ch for ch in shape if ch.tag in (v("Section"), v("Text"), v("Shapes"), v("Trigger"))), None)
+    if anchor is not None:
+        anchor.addprevious(el)
+    else:
+        shape.append(el)
+    return el
+
+
+def _vertex_extent(c: Cell) -> list[Rect]:
+    from ..ir import _cell_extent
+
+    return _cell_extent(c)
+
+
+def _member_formulas(inner: etree._Element, gid: int, gw: float, gh: float) -> None:
+    """Members scale with their group, as in a group made by Visio (``Sheet.G!Width*f``)."""
+    for sh in inner.iterchildren(v("Shape")):
+        for name, span, ref in (("PinX", gw, "Width"), ("PinY", gh, "Height"), ("Width", gw, "Width"), ("Height", gh, "Height")):
+            el = next((c for c in sh.iterchildren(v("Cell")) if c.get("N") == name), None)
+            if el is None or not span:
+                continue
+            el.set("F", f"Sheet.{gid}!{ref}*{fmt(float(el.get('V')) / span)}")
 
 
 def _placeholder(c: Cell) -> Cell:
@@ -216,7 +411,7 @@ def build_page_contents(
     root.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     w = _Writer(page, layout, report, plans, edge_notes or {}, reroute)
     for cid in page.top_level:
-        w.visit(cid)
+        w.visit(cid, w.shapes, layout)
     w.finish()
     if shape_ids is not None:
         shape_ids.update(w.shape_ids)

@@ -305,6 +305,78 @@ def svg_with_content(xml: str) -> str:
     )
 
 
+# --- stage 3: structure ------------------------------------------------------------------------
+GROUPS_PAGE = (
+    # plain group with an edge between its members (edge is a child of the group)
+    '<mxCell id="g1" value="" style="group" vertex="1" connectable="0" parent="1"><mxGeometry x="40" y="40" width="200" height="100" as="geometry"/></mxCell>'
+    + vx("ga", "GA", BOX, 0, 0, 80, 40, parent="g1")
+    + vx("gb", "GB", "ellipse;whiteSpace=wrap;html=1;", 120, 60, 80, 40, parent="g1")
+    + ed("ge1", ORTH, "ga", "gb", parent="g1")
+    # nested group: outer group holds a shape and an inner group
+    + '<mxCell id="g2" value="" style="group" vertex="1" connectable="0" parent="1"><mxGeometry x="320" y="40" width="220" height="160" as="geometry"/></mxCell>'
+    + vx("gc", "GC", BOX, 0, 0, 100, 40, parent="g2")
+    + '<mxCell id="g3" value="" style="group" vertex="1" connectable="0" parent="g2"><mxGeometry x="100" y="80" width="120" height="80" as="geometry"/></mxCell>'
+    + vx("gd", "GD", BOX, 0, 0, 60, 30, parent="g3")
+    + vx("gf", "GF", "rhombus;whiteSpace=wrap;html=1;", 60, 40, 60, 40, parent="g3")
+    # an outside shape glued to members of both groups, and one edge to a whole group
+    + vx("go", "Outside", BOX, 40, 260, 100, 40)
+    + ed("ge2", ORTH, "gb", "go")
+    + ed("ge3", "endArrow=classic;html=1;", "go", "gf")
+    + ed("ge4", "endArrow=classic;html=1;dashed=1;", "go", "g2")
+    # a group nobody glues into: an edge to the whole group stays glued (Visio ObjType=1)
+    + '<mxCell id="g4" value="" style="group" vertex="1" connectable="0" parent="1"><mxGeometry x="320" y="260" width="200" height="40" as="geometry"/></mxCell>'
+    + vx("gh", "GH", BOX, 0, 0, 80, 40, parent="g4")
+    + vx("gi", "GI", BOX, 120, 0, 80, 40, parent="g4")
+    + ed("ge5", "endArrow=classic;html=1;", "go", "g4")
+)
+CONTAINERS_PAGE = (
+    '<mxCell id="ct1" value="Container" style="rounded=0;whiteSpace=wrap;html=1;container=1;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="220" height="160" as="geometry"/></mxCell>'
+    + vx("c1", "Inside 1", BOX, 20, 40, 80, 40, parent="ct1")
+    + vx("c2", "Inside 2", BOX, 120, 100, 80, 40, parent="ct1")
+    + ed("ce1", ORTH, "c1", "c2", parent="ct1")
+    + '<mxCell id="sl1" value="Pool" style="swimlane;whiteSpace=wrap;html=1;" vertex="1" parent="1"><mxGeometry x="320" y="40" width="200" height="160" as="geometry"/></mxCell>'
+    + vx("s1", "In lane", "ellipse;whiteSpace=wrap;html=1;", 60, 60, 80, 60, parent="sl1")
+    + '<mxCell id="sl2" value="Lane" style="swimlane;horizontal=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="40" y="240" width="260" height="120" as="geometry"/></mxCell>'
+    + vx("s2", "Task", "rounded=1;whiteSpace=wrap;html=1;", 80, 30, 100, 50, parent="sl2")
+    # collapsed container: geometry holds the collapsed size, alternateBounds the expanded one
+    + '<mxCell id="cc" value="Collapsed" style="swimlane;whiteSpace=wrap;html=1;" vertex="1" collapsed="1" parent="1"><mxGeometry x="340" y="240" width="160" height="23" as="geometry"><mxRectangle x="340" y="240" width="160" height="120" as="alternateBounds"/></mxGeometry></mxCell>'
+    + vx("cin", "Hidden child", BOX, 30, 50, 100, 40, parent="cc")
+    + vx("out", "Out", BOX, 560, 120, 80, 40)
+    + ed("ce2", ORTH, "c2", "out")
+    + ed("ce3", ORTH, "s1", "out")
+)
+_ROW = "shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;strokeColor=inherit;top=0;left=0;bottom=0;right=0;collapsible=0;dropTarget=0;fillColor=none;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;"
+_CELL = "shape=partialRectangle;html=1;whiteSpace=wrap;connectable=0;strokeColor=inherit;overflow=hidden;fillColor=none;top=0;left=0;bottom=0;right=0;pointerEvents=1;"
+
+
+def _table(tid: str, x: float, y: float, rows: list[list[str]], cw: float = 80, rh: float = 30, style: str = "") -> str:
+    out = vx(tid, "", "shape=table;startSize=0;container=1;collapsible=0;childLayout=tableLayout;" + style, x, y, cw * len(rows[0]), rh * len(rows))
+    for i, row in enumerate(rows):
+        out += vx(f"{tid}r{i}", "", _ROW, 0, i * rh, cw * len(row), rh, parent=tid)
+        for j, text in enumerate(row):
+            out += vx(f"{tid}c{i}{j}", text, _CELL, j * cw, 0, cw, rh, parent=f"{tid}r{i}")
+    return out
+
+
+TABLE_PAGE = (
+    _table("t1", 40, 40, [["Port", "VLAN", "Speed"], ["Gi0/1", "10", "1G"], ["Gi0/2", "20", "10G"]])
+    + _table("t2", 340, 40, [["A", "B"], ["C", "D"]], style="strokeColor=#b85450;fillColor=#f8cecc;fontStyle=1;")
+    + vx("pr", "partial", "shape=partialRectangle;whiteSpace=wrap;html=1;top=0;bottom=0;fillColor=#fff2cc;", 340, 140, 120, 40)
+)
+LAYERS_PAGE = (
+    '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+    '<mxCell id="LN" value="Network" style="locked=1;" parent="0"/>'
+    '<mxCell id="LH" value="Notes" parent="0" visible="0"/>'
+    + vx("lb", "base", BOX, 40, 40, 100, 40)
+    + vx("ln", "router", "ellipse;whiteSpace=wrap;html=1;", 220, 40, 80, 60, parent="LN")
+    + vx("lh", "note", "shape=note;whiteSpace=wrap;html=1;", 220, 160, 100, 60, parent="LH")
+    + ed("le1", ORTH, "lb", "ln")
+    + ed("le2", ORTH, "ln", "lh")  # draw.io hides it with its hidden terminal
+    + "</root></mxGraphModel>"
+)
+BACKGROUND_PAGE = model(vx("bg1", "on colour", BOX, 40, 40, 120, 60) + vx("bg2", "second", "ellipse;whiteSpace=wrap;html=1;", 220, 60, 80, 60), background="#FFF2CC")
+
+
 FIXTURES: dict[str, str | bytes] = {
     "empty.drawio": mxfile(("p1", "Page-1", model(""))),
     "empty-diagram-element.drawio": '<mxfile host="x"><diagram id="p1" name="Page-1"></diagram></mxfile>',
@@ -329,6 +401,13 @@ FIXTURES: dict[str, str | bytes] = {
     "edges-routes.drawio": mxfile(("p1", "Routes", model(EDGES_ROUTES))),
     "edges-style.drawio": mxfile(("p1", "Edge styles", model(EDGES_STYLE))),
     "unsupported.drawio": mxfile(("p1", "Unsupported", model(UNSUPPORTED))),
+    "structure.drawio": mxfile(
+        ("s1", "Groups", model(GROUPS_PAGE)),
+        ("s2", "Containers", model(CONTAINERS_PAGE)),
+        ("s3", "Table", model(TABLE_PAGE)),
+        ("s4", "Layers", LAYERS_PAGE),
+        ("s5", "Background", BACKGROUND_PAGE),
+    ),
     "cyrillic.drawio": mxfile(("p1", "Сторінка 1", model(RECT.replace('value="Box"', 'value="Комутатор ядра"')))),
 }
 

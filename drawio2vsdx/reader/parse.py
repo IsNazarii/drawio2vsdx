@@ -119,6 +119,11 @@ def parse_model(raw: RawDiagram) -> Page:
         if geo is not None:
             cell.rel_geometry = Rect(_f(geo, "x"), _f(geo, "y"), _f(geo, "width"), _f(geo, "height"))
             cell.relative = geo.get("relative") == "1"
+            alt = geo.find("mxRectangle[@as='alternateBounds']")
+            if cell.collapsed and alt is not None and _f(alt, "width") > 0 and _f(alt, "height") > 0:
+                # collapsed container: written expanded (its children are drawn), so use the
+                # expanded size draw.io keeps in alternateBounds
+                cell.rel_geometry.width, cell.rel_geometry.height = _f(alt, "width"), _f(alt, "height")
         cell.label = parse_label(value, cell.style)
         page.cells[cid] = cell
 
@@ -194,12 +199,34 @@ def parse_model(raw: RawDiagram) -> Page:
         else:
             cell.geometry = Rect(po.x + rg.x, po.y + rg.y, rg.width, rg.height)
 
-    for layer in page.layers:
-        if not layer.visible:
-            for cell in page.cells.values():
-                if cell.layer_id == layer.id:
-                    cell.visible = False
+    _resolve_inherit(page)
+    # Cells of hidden layers keep visible=True: the writer puts them on a hidden Visio layer.
     return page
+
+
+def _resolve_inherit(page: Page) -> None:
+    """``key=inherit`` (tables: ``strokeColor=inherit``) takes the parent's effective value."""
+
+    def value(cid: str | None, key: str, depth: int = 0) -> str | None:
+        c = page.cells.get(cid or "")
+        if c is None or depth > 100:
+            return None
+        val = c.style.get(key)
+        if val == "inherit":
+            return value(c.parent_id, key, depth + 1)
+        return val
+
+    for cell in page.cells.values():
+        for key, val in list(cell.style.items()):
+            if val == "inherit":
+                parent_val = value(cell.parent_id, key)
+                if parent_val is None:
+                    defaults = resolve_style({}, cell.kind == CellKind.EDGE)
+                    parent_val = defaults.get(key)
+                if parent_val is None:
+                    del cell.style[key]
+                else:
+                    cell.style[key] = parent_val
 
 
 def parse_file(path: Path) -> Document:

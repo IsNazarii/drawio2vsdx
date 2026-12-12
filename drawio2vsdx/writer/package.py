@@ -20,10 +20,11 @@ from lxml import etree
 
 from ..ir import Document
 from ..report import Report
-from .content import build_page_contents, edge_extents
+from ..reader.style import parse_color
+from .content import build_page_contents, edge_extents, layer_names, uses_layers
 from .edge import plan_edges
 from .page import DEFAULT_SCALE, build_page_sheet, compute_layout
-from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_PAGE, REL_PAGES, to_bytes, v
+from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_PAGE, REL_PAGES, cell, to_bytes, v
 
 PAGES_DIR = "visio/pages/"
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, remove_blank_text=False)
@@ -108,23 +109,30 @@ def write_vsdx(
     pages_root.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     pages_rels = etree.Element(f"{{{NS_RELS}}}Relationships", nsmap={None: NS_RELS})
 
-    names = unique_page_names([p.name for p in doc.pages])
+    # background pages (draw.io page colour) are named after their page and come last
+    backgrounds = [i for i, page in enumerate(doc.pages) if _background_color(page)]
+    names = unique_page_names([p.name for p in doc.pages] + [f"Background-{doc.pages[i].name or i + 1}" for i in backgrounds])
+    bg_ids = {i: len(doc.pages) + k for k, i in enumerate(backgrounds)}
+    layouts = []
     for i, page in enumerate(doc.pages, start=1):
         plans, edge_notes = plan_edges(page)
         layout = compute_layout(page, options.scale, options.use_page_size, edge_extents(plans, page))
-        fname = f"page{i}.xml"
-        rid = f"rId{i}"
-        name = names[i - 1]
-        pe = etree.SubElement(pages_root, v("Page"), ID=str(i - 1), NameU=name, Name=name)
-        pe.append(build_page_sheet(base_sheet, layout))
-        etree.SubElement(pe, v("Rel")).set(f"{{{NS_R}}}id", rid)
-        etree.SubElement(pages_rels, f"{{{NS_RELS}}}Relationship", Id=rid, Type=REL_PAGE, Target=fname)
-
+        layouts.append(layout)
+        layers = None
+        if uses_layers(page):
+            layers = [(n, ly.visible, ly.locked) for n, ly in zip(layer_names(page), page.layers)]
+        pe = _page_entry(pages_root, pages_rels, ct, pages_dir, i, names[i - 1], build_page_sheet(base_sheet, layout, layers))
+        if i - 1 in bg_ids:
+            pe.set("BackPage", str(bg_ids[i - 1]))
         ids: dict[str, int] = {}
-        parts[pages_dir + fname] = to_bytes(build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids))
+        parts[pages_dir + f"page{i}.xml"] = to_bytes(build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids))
         if shape_ids is not None:
             shape_ids.append(ids)
-        etree.SubElement(ct, f"{{{NS_CT}}}Override", PartName="/" + pages_dir + fname, ContentType=CT_PAGE)
+    for k, i in enumerate(backgrounds):
+        n = len(doc.pages) + k + 1
+        pe = _page_entry(pages_root, pages_rels, ct, pages_dir, n, names[n - 1], build_page_sheet(base_sheet, layouts[i]))
+        pe.set("Background", "1")
+        parts[pages_dir + f"page{n}.xml"] = to_bytes(_background_contents(layouts[i], _background_color(doc.pages[i])))
 
     parts[pages_part] = to_bytes(pages_root)
     parts[_rels_name(pages_part)] = to_bytes(pages_rels)
@@ -141,6 +149,51 @@ def write_vsdx(
         out.write(data)
     else:
         Path(out).write_bytes(data)
+
+
+def _page_entry(pages_root, pages_rels, ct, pages_dir: str, n: int, name: str, sheet: etree._Element) -> etree._Element:
+    fname = f"page{n}.xml"
+    rid = f"rId{n}"
+    pe = etree.SubElement(pages_root, v("Page"), ID=str(n - 1), NameU=name, Name=name)
+    pe.append(sheet)
+    etree.SubElement(pe, v("Rel")).set(f"{{{NS_R}}}id", rid)
+    etree.SubElement(pages_rels, f"{{{NS_RELS}}}Relationship", Id=rid, Type=REL_PAGE, Target=fname)
+    etree.SubElement(ct, f"{{{NS_CT}}}Override", PartName="/" + pages_dir + fname, ContentType=CT_PAGE)
+    return pe
+
+
+def _background_color(page) -> str | None:
+    """draw.io page colour (``background`` of the model); white/none needs no Visio background."""
+    color = parse_color(page.background, None) if page.background else None
+    return None if color in (None, "#FFFFFF") else color
+
+
+def _background_contents(layout, color: str) -> etree._Element:
+    """A background page holding one page-sized rectangle in the draw.io page colour."""
+    root = etree.Element(v("PageContents"), nsmap=NSMAP)
+    root.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    shapes = etree.SubElement(root, v("Shapes"))
+    sh = etree.SubElement(shapes, v("Shape"), ID="1", Type="Shape", LineStyle="0", FillStyle="0", TextStyle="0")
+    w, h = layout.width_in, layout.height_in
+    for n, val, f in (
+        ("PinX", w / 2, "ThePage!PageWidth*0.5"), ("PinY", h / 2, "ThePage!PageHeight*0.5"),
+        ("Width", w, "ThePage!PageWidth"), ("Height", h, "ThePage!PageHeight"),
+        ("LocPinX", w / 2, "Width*0.5"), ("LocPinY", h / 2, "Height*0.5"),
+    ):
+        cell(sh, n, val, formula=f)
+    cell(sh, "LinePattern", 0)
+    cell(sh, "FillForegnd", color)
+    cell(sh, "FillBkgnd", color)
+    cell(sh, "FillPattern", 1)
+    cell(sh, "ShdwPattern", 0)
+    geo = etree.SubElement(sh, v("Section"), N="Geometry", IX="0")
+    for n, val in (("NoFill", 0), ("NoLine", 1), ("NoShow", 0), ("NoSnap", 0), ("NoQuickDrag", 0)):
+        cell(geo, n, val)
+    for ix, (t, x, y) in enumerate((("RelMoveTo", 0, 0), ("RelLineTo", 1, 0), ("RelLineTo", 1, 1), ("RelLineTo", 0, 1), ("RelLineTo", 0, 0)), start=1):
+        row = etree.SubElement(geo, v("Row"), T=t, IX=str(ix))
+        cell(row, "X", x)
+        cell(row, "Y", y)
+    return root
 
 
 def unique_page_names(names: list[str]) -> list[str]:

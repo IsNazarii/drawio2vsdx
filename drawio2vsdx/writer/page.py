@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from ..ir import Page, Rect
-from .xmlutil import NSMAP, set_cell, v
+from .xmlutil import NSMAP, cell, set_cell, v
 
 DEFAULT_SCALE = 40 * 2.54  # px per inch; mxVsdxUtils (importer) and VsdxExport.CONVERSION_FACTOR
 PAGE_MARGIN_PX = 20.0
@@ -59,8 +59,16 @@ def compute_layout(page: Page, scale: float = DEFAULT_SCALE, use_page_size: bool
     )
 
 
-def build_page_sheet(template_sheet: etree._Element | None, layout: PageLayout) -> etree._Element:
+def build_page_sheet(
+    template_sheet: etree._Element | None,
+    layout: PageLayout,
+    layers: list[tuple[str, bool, bool]] | None = None,
+) -> etree._Element:
+    """``layers``: (name, visible, locked) per Visio layer, in index order (``LayerMember``)."""
     sheet = deepcopy(template_sheet) if template_sheet is not None else etree.Element(v("PageSheet"), nsmap=NSMAP)
+    for sec in list(sheet.iterchildren(v("Section"))):
+        if sec.get("N") == "Layer":
+            sheet.remove(sec)
     set_cell(sheet, "PageWidth", layout.width_in)
     set_cell(sheet, "PageHeight", layout.height_in)
     # 3 = visCustom: keep our page size; 0 (same as printer, Visio's default) would let Visio resize it.
@@ -70,4 +78,14 @@ def build_page_sheet(template_sheet: etree._Element | None, layout: PageLayout) 
     if len(scales) != 2 or scales["PageScale"].get("V") != scales["DrawingScale"].get("V"):
         set_cell(sheet, "PageScale", 1, "IN_F")
         set_cell(sheet, "DrawingScale", 1, "IN_F")
+    if layers:
+        # as Visio writes it (Color 255 = shapes keep their own colours)
+        sec = etree.SubElement(sheet, v("Section"), N="Layer")
+        for ix, (name, visible, locked) in enumerate(layers):
+            row = etree.SubElement(sec, v("Row"), IX=str(ix))
+            for n, val in (
+                ("Name", name), ("Color", 255), ("Status", 0), ("Visible", int(visible)), ("Print", int(visible)),
+                ("Active", 0), ("Lock", int(locked)), ("Snap", 1), ("Glue", 1), ("NameUniv", name), ("ColorTrans", 0),
+            ):
+                cell(row, n, val)
     return sheet

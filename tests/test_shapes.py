@@ -139,7 +139,7 @@ def _convert(name: str) -> tuple[etree._Element, Report, bytes]:
 
 
 def _shapes(page) -> list[etree._Element]:
-    return page.findall("v:Shapes/v:Shape", NS)
+    return page.findall(".//v:Shape", NS)  # including members of groups
 
 
 def _cell(shape, name):
@@ -273,13 +273,32 @@ def test_unsupported_reported_and_placeholder():
     assert _cell(router, "LinePattern") == "2"
 
 
-def test_group_flattened_with_report():
+def test_group_is_visio_group():
     page, report, _ = _convert("group.drawio")
-    assert sorted(_text(s) for s in _shapes(page)) == ["A", "B"]
-    assert any(e.code == "group-flattened" and e.cell == "g1" for e in report.entries)
+    top = page.findall("v:Shapes/v:Shape", NS)
+    assert len(top) == 1 and top[0].get("Type") == "Group"
+    g = top[0]
+    assert _cell(g, "ObjType") == "8"
+    members = g.findall("v:Shapes/v:Shape", NS)
+    assert [_text(s) for s in members] == ["A", "B"]
+    # group frame = the draw.io group (200,150 200x100); members in group coordinates
+    assert float(_cell(g, "Width")) == pytest.approx(200 / S)
+    a = members[0]
+    assert float(_cell(a, "PinX")) == pytest.approx(40 / S)
+    assert float(_cell(a, "PinY")) == pytest.approx((100 - 20) / S)
+    gid = g.get("ID")
+    assert a.find("v:Cell[@N='PinX']", NS).get("F") == f"Sheet.{gid}!Width*0.2"
+    assert a.find("v:Cell[@N='Height']", NS).get("F") == f"Sheet.{gid}!Height*0.4"
+    assert not any(e.code in ("group-flattened", "container-flattened") for e in report.entries)
 
 
-def test_hidden_layer_skipped():
-    page, report, _ = _convert("layers.drawio")
-    assert sorted(_text(s) for s in _shapes(page)) == ["base", "over"]
-    assert any(e.code == "hidden" and e.cell == "z" for e in report.entries)
+def test_hidden_layer_is_hidden_visio_layer():
+    page, report, data = _convert("layers.drawio")
+    assert sorted(_text(s) for s in _shapes(page)) == ["base", "hidden", "over"]
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        pages = etree.fromstring(zf.read("visio/pages/pages.xml"))
+    rows = pages.findall(".//v:Section[@N='Layer']/v:Row", NS)
+    layers = [{c.get("N"): c.get("V") for c in r.findall("v:Cell", NS)} for r in rows]
+    assert [(ly["Name"], ly["Visible"]) for ly in layers] == [("Background", "1"), ("Overlay", "1"), ("Hidden", "0")]
+    member = {_text(s): _cell(s, "LayerMember") for s in _shapes(page)}
+    assert member == {"base": "0", "over": "1", "hidden": "2"}

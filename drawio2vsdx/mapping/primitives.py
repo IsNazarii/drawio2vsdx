@@ -62,6 +62,55 @@ def rectangle(style, w, h):
     return _geo(b, r)
 
 
+@register("partialRectangle", "tableRow")
+def partial_rectangle(style, w, h):
+    """PartialRectangleShape: filled rect, outline only on the sides that are not switched
+    off (``top/right/bottom/left=0``). Table rows draw the same way."""
+    b = PathBuilder().rect(0, 0, w, h).fill()
+    sides = [
+        ("top", (0, 0), (w, 0)),
+        ("right", (w, 0), (w, h)),
+        ("bottom", (w, h), (0, h)),
+        ("left", (0, h), (0, 0)),
+    ]
+    on = [style.get(k, "1") not in ("0", "false") for k, _, _ in sides]
+    if all(on):
+        return rectangle(style, w, h)
+    i = 0
+    while i < 4:
+        if not on[i]:
+            i += 1
+            continue
+        # one open path through consecutive enabled sides
+        b.begin().move_to(*sides[i][1])
+        while i < 4 and on[i]:
+            b.line_to(*sides[i][2])
+            i += 1
+        b.stroke()
+    return _geo(b)
+
+
+@register("table")
+def table(style, w, h):
+    """TableShape: the outer rectangle; the row and column lines between the cells are added
+    by the writer, which knows the rows (:func:`table_lines`)."""
+    return rectangle(style, w, h)
+
+
+def table_lines(style: dict[str, str], rows: list[tuple[float, float, float, list[float]]], w: float) -> list:
+    """Inner lines of a table: ``rows`` = (y, height, unused, [cell x ...]) in table pixels.
+    ``rowLines=0`` / ``columnLines=0`` switch them off, as in TableShape.paintForeground."""
+    b = PathBuilder()
+    if style.get("rowLines", "1") not in ("0", "false"):
+        for y, _h, _, _ in rows[1:]:
+            b.begin().move_to(0, y).line_to(w, y).stroke()
+    if style.get("columnLines", "1") not in ("0", "false"):
+        for y, rh, _, xs in rows:
+            for x in xs[1:]:
+                b.begin().move_to(x, y).line_to(x, y + rh).stroke()
+    return b.paths
+
+
 @register("swimlane")
 def swimlane(style, w, h):
     """mxSwimlane.paintSwimlane: filled title bar (``startSize``, default 40) + outlined body.

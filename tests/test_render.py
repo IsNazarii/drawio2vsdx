@@ -31,6 +31,7 @@ SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
     "edge-basic.drawio": (0.80, 0.95),
     "edges-routes.drawio": (0.94, 0.97),
     "edges-style.drawio": (0.70, 0.92),  # CI draw.io: 0.943
+    "structure.drawio": (0.85, 0.95),  # page 1 (groups); measured 0.891 / 0.991
 }
 BLANK_EXPECTED = ["empty.drawio", "empty-diagram-element.drawio"]
 
@@ -75,7 +76,8 @@ def test_drawio_roundtrip_imports(fixture_file, drawio, tmp_path):
     out = tmp_path / "out.vsdx"
     convert(fixture_file, out)
     back = tools.drawio_export(drawio, out, tmp_path / "rt.drawio", fmt="xml", extra=["--uncompressed"])
-    names = [p.name for p in parse_file(back).pages]
+    # draw.io lists Visio background pages (draw.io page colour) as extra "... (Background)" pages
+    names = [p.name for p in parse_file(back).pages if not p.name.endswith("(Background)")]
     assert names == [p.name for p in parse_file(fixture_file).pages]
 
 

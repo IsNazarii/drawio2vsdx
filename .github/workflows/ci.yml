@@ -61,7 +61,7 @@ jobs:
           python -m drawio2vsdx.validate (Get-ChildItem out -Filter *.vsdx).FullName
       - name: Build drawio2vsdx.exe
         shell: pwsh
-        run: pyinstaller --onefile --name drawio2vsdx --paths . --hidden-import drawio2vsdx.template --add-data "drawio2vsdx/template/blank.vsdx;drawio2vsdx/template" scripts/pyinstaller_entry.py
+        run: pyinstaller --onefile --name drawio2vsdx --paths . --hidden-import drawio2vsdx.template --hidden-import PIL.PngImagePlugin --hidden-import PIL.JpegImagePlugin --add-data "drawio2vsdx/template/blank.vsdx;drawio2vsdx/template" scripts/pyinstaller_entry.py
       - name: Smoke test exe (Cyrillic path with spaces)
         shell: pwsh
         run: |

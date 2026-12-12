@@ -278,22 +278,22 @@ def _vertex(cid: str, style: str, x: float, y: float, w: float, h: float) -> str
 
 def _calibrate(sheet, page_w: float, page_h: float) -> tuple[float, float, float, float]:
     """Pixel mapping (offset x, offset y, scale x, scale y) from the two corner markers."""
-    import numpy as np
-
-    a = np.asarray(sheet).astype(int)
-    mag = (a[:, :, 0] > 200) & (a[:, :, 1] < 80) & (a[:, :, 2] > 200) & (a[:, :, 3] > 20)
-    h, w = mag.shape
+    w, h = sheet.size
     q = max(4, min(w, h) // 8)
 
-    def corner(region) -> tuple[float, float]:
-        ys, xs = np.where(region)
-        if len(xs) == 0:
+    def corner(x0: int, y0: int) -> tuple[float, float]:
+        region = sheet.crop((x0, y0, x0 + q, y0 + q))
+        px = region.load()
+        hits = [
+            (x, y)
+            for y in range(region.height)
+            for x in range(region.width)
+            if px[x, y][0] > 200 and px[x, y][1] < 80 and px[x, y][2] > 200 and px[x, y][3] > 20
+        ]
+        if not hits:
             raise RenderError("draw.io picture has no calibration marker")
-        return float(xs.min()), float(ys.min())
+        return float(x0 + min(x for x, _ in hits)), float(y0 + min(y for _, y in hits))
 
-    x0, y0 = corner(mag[:q, :q])
-    x1, y1 = corner(mag[h - q :, w - q :])
-    x1, y1 = x1 + (w - q), y1 + (h - q)
-    sx = (x1 - x0) / (page_w - 1)
-    sy = (y1 - y0) / (page_h - 1)
-    return x0, y0, sx, sy
+    x0, y0 = corner(0, 0)
+    x1, y1 = corner(w - q, h - q)
+    return x0, y0, (x1 - x0) / (page_w - 1), (y1 - y0) / (page_h - 1)

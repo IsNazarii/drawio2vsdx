@@ -56,11 +56,11 @@ class PathBuilder:
             self.paths.append(self._cur)
         return self._cur
 
-    def begin(self) -> "PathBuilder":
+    def begin(self) -> PathBuilder:
         self._cur = None
         return self
 
-    def move_to(self, x: float, y: float) -> "PathBuilder":
+    def move_to(self, x: float, y: float) -> PathBuilder:
         cur = self._ensure()
         if cur.ops and cur.ops[-1][0] != "M":
             # a second figure in the same path -> its own section
@@ -72,28 +72,28 @@ class PathBuilder:
         self._last = self._start = (x, y)
         return self
 
-    def line_to(self, x: float, y: float) -> "PathBuilder":
+    def line_to(self, x: float, y: float) -> PathBuilder:
         self._ensure().ops.append(("L", x, y))
         self._last = (x, y)
         return self
 
-    def curve_to(self, x1: float, y1: float, x2: float, y2: float, x: float, y: float) -> "PathBuilder":
+    def curve_to(self, x1: float, y1: float, x2: float, y2: float, x: float, y: float) -> PathBuilder:
         self._ensure().ops.append(("C", x1, y1, x2, y2, x, y))
         self._last = (x, y)
         return self
 
-    def quad_to(self, qx: float, qy: float, x: float, y: float) -> "PathBuilder":
+    def quad_to(self, qx: float, qy: float, x: float, y: float) -> PathBuilder:
         x0, y0 = self._last
         return self.curve_to(x0 + 2 / 3 * (qx - x0), y0 + 2 / 3 * (qy - y0), x + 2 / 3 * (qx - x), y + 2 / 3 * (qy - y), x, y)
 
-    def arc_to(self, rx: float, ry: float, angle: float, large_arc: bool, sweep: bool, x: float, y: float) -> "PathBuilder":
+    def arc_to(self, rx: float, ry: float, angle: float, large_arc: bool, sweep: bool, x: float, y: float) -> PathBuilder:
         x0, y0 = self._last
         for seg in arc_to_beziers(x0, y0, rx, ry, angle, large_arc, sweep, x, y):
             self.curve_to(*seg)
         self._last = (x, y)
         return self
 
-    def close(self) -> "PathBuilder":
+    def close(self) -> PathBuilder:
         cur = self._ensure()
         if self._last != self._start:
             cur.ops.append(("L", *self._start))
@@ -101,30 +101,30 @@ class PathBuilder:
         self._last = self._start
         return self
 
-    def ellipse(self, x: float, y: float, w: float, h: float) -> "PathBuilder":
+    def ellipse(self, x: float, y: float, w: float, h: float) -> PathBuilder:
         self._cur = None
         self.paths.append(SubPath([("E", x + w / 2, y + h / 2, w / 2, h / 2)]))
         return self
 
-    def rect(self, x: float, y: float, w: float, h: float) -> "PathBuilder":
+    def rect(self, x: float, y: float, w: float, h: float) -> PathBuilder:
         return self.begin().move_to(x, y).line_to(x + w, y).line_to(x + w, y + h).line_to(x, y + h).close()
 
-    def polygon(self, pts: list[tuple[float, float]]) -> "PathBuilder":
+    def polygon(self, pts: list[tuple[float, float]]) -> PathBuilder:
         self.begin().move_to(*pts[0])
         for p in pts[1:]:
             self.line_to(*p)
         return self.close()
 
-    def fill_and_stroke(self) -> "PathBuilder":
+    def fill_and_stroke(self) -> PathBuilder:
         return self._mark(True, True)
 
-    def stroke(self) -> "PathBuilder":
+    def stroke(self) -> PathBuilder:
         return self._mark(False, True)
 
-    def fill(self) -> "PathBuilder":
+    def fill(self) -> PathBuilder:
         return self._mark(True, False)
 
-    def _mark(self, fill: bool, stroke: bool) -> "PathBuilder":
+    def _mark(self, fill: bool, stroke: bool) -> PathBuilder:
         for p in self.paths[self._unpainted :]:
             p.fill, p.stroke = fill, stroke
         self._unpainted = len(self.paths)

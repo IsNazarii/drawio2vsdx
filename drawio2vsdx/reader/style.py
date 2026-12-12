@@ -181,7 +181,7 @@ _NAMED_COLORS = {
     "fuchsia": "#FF00FF",
     "magenta": "#FF00FF",
 }
-_RGB_RE = re.compile(r"rgba?\(\s*([\d.]+)%?\s*[, ]\s*([\d.]+)%?\s*[, ]\s*([\d.]+)%?\s*(?:[,/]\s*([\d.]+%?)\s*)?\)", re.I)
+_RGB_RE = re.compile(r"rgba?\(\s*([\d.]+)%?\s*[, ]\s*([\d.]+)%?\s*[, ]\s*([\d.]+)%?\s*(?:[,/]\s*([\d.]+%?)\s*)?\)", re.IGNORECASE)
 
 
 def parse_color(value: str | None, default: str | None) -> str | None:

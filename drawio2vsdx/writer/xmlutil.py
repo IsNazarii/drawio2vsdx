@@ -25,7 +25,7 @@ def v(tag: str) -> str:
     return f"{{{NS_VISIO}}}{tag}"
 
 
-def fmt(value: float | int | str) -> str:
+def fmt(value: float | str) -> str:
     """Format a cell value the way Visio does (no exponent, trimmed zeros)."""
     if isinstance(value, str):
         return value

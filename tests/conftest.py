@@ -24,3 +24,24 @@ def all_fixtures() -> list[Path]:
 @pytest.fixture(params=all_fixtures(), ids=lambda p: p.name)
 def fixture_file(request) -> Path:
     return request.param
+
+
+@pytest.fixture(autouse=True)
+def _icons_isolated(monkeypatch, tmp_path_factory, request):
+    """Icon pictures (stage 4) need draw.io Desktop, which not every machine has.
+
+    Unit tests run as if draw.io were missing (placeholders, deterministic); tests marked
+    ``render``, ``visio`` or ``icons`` use the real draw.io found by tests/tools.py. The
+    icon cache always goes to a temporary folder, never to the user's cache.
+    """
+    cache = tmp_path_factory.mktemp("user-cache")  # per test: no hits from earlier tests
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
+    monkeypatch.setenv("LOCALAPPDATA", str(cache))
+    if any(m in request.keywords for m in ("render", "visio", "icons")):
+        import tools
+
+        exe = tools.drawio()
+        if exe is not None:
+            monkeypatch.setenv("DRAWIO_PATH", str(exe))
+    else:
+        monkeypatch.setattr("drawio2vsdx.icons.find_drawio", lambda explicit=None: None)

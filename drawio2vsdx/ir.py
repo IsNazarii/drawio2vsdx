@@ -32,7 +32,7 @@ class Rect:
     def bottom(self) -> float:
         return self.y + self.height
 
-    def union(self, other: "Rect") -> "Rect":
+    def union(self, other: Rect) -> Rect:
         x = min(self.x, other.x)
         y = min(self.y, other.y)
         return Rect(x, y, max(self.right, other.right) - x, max(self.bottom, other.bottom) - y)

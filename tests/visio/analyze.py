@@ -199,15 +199,17 @@ class Case:
 
 def convert_case(source: Path, out_dir: Path, name: str | None = None) -> Case:
     """Convert ``source`` with the package defaults and collect the id mapping."""
+    import tools
+
     from drawio2vsdx.reader.parse import parse_file
     from drawio2vsdx.report import Report
-    from drawio2vsdx.writer.package import write_vsdx
+    from drawio2vsdx.writer.package import WriteOptions, write_vsdx
 
     out_dir.mkdir(parents=True, exist_ok=True)
     doc = parse_file(source)
     ids: list[dict[str, int]] = []
     vsdx = out_dir / (name or source.name.split(".")[0] + ".vsdx")
-    write_vsdx(doc, vsdx, report=Report(), shape_ids=ids)
+    write_vsdx(doc, vsdx, WriteOptions(drawio=tools.drawio()), report=Report(), shape_ids=ids)
     nowrap = []
     for page, m in zip(doc.pages, ids):
         sel = set()

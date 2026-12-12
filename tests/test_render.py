@@ -32,6 +32,9 @@ SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
     "edges-routes.drawio": (0.94, 0.97),
     "edges-style.drawio": (0.70, 0.92),  # CI draw.io: 0.943
     "structure.drawio": (0.85, 0.95),  # page 1 (groups); measured 0.891 / 0.991
+    # LibreOffice frames every picture in its default blue (Visio's own PNG files too);
+    # draw.io's importer places labels of pictures differently. Measured 0.682 / 0.782.
+    "icons.drawio": (0.62, 0.72),
 }
 BLANK_EXPECTED = ["empty.drawio", "empty-diagram-element.drawio"]
 

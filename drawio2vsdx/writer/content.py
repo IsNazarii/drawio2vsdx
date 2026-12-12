@@ -79,6 +79,8 @@ class _Writer:
         # draw.io layer id -> Visio layer index (empty: no Visio layers on this page)
         self.layers: dict[str, int] = {ly.id: i for i, ly in enumerate(page.layers)} if uses_layers(page) else {}
         self.hidden_layers = {ly.id for ly in page.layers if not ly.visible}
+        self.icons: dict = {}
+        self.images: list = []  # (rId, Icon) used on this page
 
     def note(self, level: Level, code: str, message: str, cell: str | None = None) -> None:
         if self.report is not None:
@@ -214,6 +216,10 @@ class _Writer:
             return
         if c.relative and g.width == 0 and g.height == 0 and not c.label:
             return
+        icon = self.icons.get(c.id)
+        if icon is not None:
+            self.picture(c, icon, into, layout)
+            return
         geo = build_geometry(c.style, g.width, g.height)
         if geo is None:
             name = shape_name(c.style)
@@ -227,6 +233,42 @@ class _Writer:
         self.vertex_shapes[c.id] = shape
         self.next_id += 1
         into.append(shape)
+        for n in notes:
+            self.note(Level.APPROX, "style", n, c.id)
+
+    def picture(self, c: Cell, icon, into: etree._Element, layout: PageLayout) -> None:
+        """A shape drawn as an embedded picture (``Type="Foreign"``, as Visio writes an
+        inserted PNG); the label stays editable text of the same shape."""
+        from dataclasses import replace
+
+        g = c.geometry
+        b = PathBuilder().rect(0, 0, g.width, g.height)
+        b._mark(False, False)  # frame for selection and glue only
+        # the picture is the drawing: no fill/line of the frame (LibreOffice ignores NoFill/NoLine)
+        style = {**c.style, "shadow": "0", "fillColor": "none", "strokeColor": "none", "gradientColor": "none"}
+        shape, notes = build_shape(self.next_id, replace(c, style=style), ShapeGeometry(b.paths), layout)
+        shape.set("Type", "Foreign")
+        s = layout.scale
+        w, h, pad = g.width, g.height, icon.pad
+        fw, fh = (w + 2 * pad) / w, (h + 2 * pad) / h
+        insert_cell(shape, "ImgOffsetX", -pad / s).set("F", f"ImgWidth*{fmt(-pad / (w + 2 * pad))}")
+        insert_cell(shape, "ImgOffsetY", -pad / s).set("F", f"ImgHeight*{fmt(-pad / (h + 2 * pad))}")
+        insert_cell(shape, "ImgWidth", (w + 2 * pad) / s).set("F", f"Width*{fmt(fw)}")
+        insert_cell(shape, "ImgHeight", (h + 2 * pad) / s).set("F", f"Height*{fmt(fh)}")
+        rid = f"rId{len(self.images) + 1}"
+        self.images.append((rid, icon))
+        fd = etree.Element(v("ForeignData"), ForeignType="Bitmap", CompressionType="JPEG" if icon.ext == "jpeg" else "PNG")
+        etree.SubElement(fd, v("Rel")).set("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id", rid)
+        shape.append(fd)  # schema order: Cell*, Section*, Text, ForeignData
+        self.layer_member(shape, c)
+        self.vertex_ids[c.id] = self.next_id
+        self.shape_ids[c.id] = self.next_id
+        self.vertex_shapes[c.id] = shape
+        self.next_id += 1
+        into.append(shape)
+        if icon.rendered:
+            what = "image" if shape_name(c.style) == "image" else f"shape '{shape_name(c.style)}'"
+            self.note(Level.APPROX, "shape-image", f"{what} embedded as a picture (rendered by draw.io); the label stays text", c.id)
         for n in notes:
             self.note(Level.APPROX, "style", n, c.id)
 
@@ -401,8 +443,12 @@ def build_page_contents(
     edge_notes: dict[str, list[str]] | None = None,
     reroute: str = "never",
     shape_ids: dict[str, int] | None = None,
+    icons: dict | None = None,
+    images: list | None = None,
 ) -> etree._Element:
-    """``shape_ids``, when given, receives draw.io cell id -> Visio shape ID (tests, tools)."""
+    """``shape_ids``, when given, receives draw.io cell id -> Visio shape ID (tests, tools).
+    ``icons``: cell id -> :class:`~drawio2vsdx.icons.Icon` for shapes drawn as pictures;
+    ``images`` receives (relationship id, Icon) for the page's ``.rels``."""
     if plans is None:
         from .edge import plan_edges
 
@@ -410,11 +456,14 @@ def build_page_contents(
     root = etree.Element(v("PageContents"), nsmap=NSMAP)
     root.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     w = _Writer(page, layout, report, plans, edge_notes or {}, reroute)
+    w.icons = icons or {}
     for cid in page.top_level:
         w.visit(cid, w.shapes, layout)
     w.finish()
     if shape_ids is not None:
         shape_ids.update(w.shape_ids)
+    if images is not None:
+        images.extend(w.images)
     if len(w.shapes):
         root.append(w.shapes)
     if w.connects:

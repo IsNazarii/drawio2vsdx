@@ -1,0 +1,299 @@
+"""Shapes without native Visio geometry (stencils such as ``mxgraph.cisco19.*``, images)
+rendered to PNG by draw.io Desktop and embedded as images (brief §6.4, stage 4).
+
+* One draw.io run per document: every unique icon is placed on one page in a grid with a
+  magenta marker in two corners; the PNG of the page (``-s scale -t --border 0``) is cut
+  into icons. The markers calibrate the pixel mapping, so draw.io's sub-pixel offsets and
+  the extra border pixel do not matter.
+* Cache: key = hash(style without text keys, rotation and flips, size, scale); files are
+  kept in the user cache folder and reused by later conversions.
+* ``data:image/png|jpeg`` images are embedded as they are, without draw.io.
+
+The label is not part of the picture: the Visio shape keeps it as editable text.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import logging
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+from .reader.style import STYLE_NAMES, get_float, is_true
+
+log = logging.getLogger(__name__)
+
+# style keys that only affect the label (the label stays Visio text) or the placement that
+# Visio applies itself (Angle, FlipX/FlipY)
+TEXT_KEYS = {
+    "fontColor", "fontFamily", "fontSize", "fontStyle", "align", "verticalAlign", "labelPosition",
+    "verticalLabelPosition", "labelBackgroundColor", "labelBorderColor", "labelPadding", "spacing",
+    "spacingTop", "spacingLeft", "spacingBottom", "spacingRight", "whiteSpace", "html", "overflow",
+    "textOpacity", "textDirection", "horizontal", "noLabel", "rotation", "flipH", "flipV",
+    "textShadow", "fontSource", "autosize", "resizable", "movable", "editable", "deletable",
+    "connectable", "pointerEvents", "points", "portConstraint", "aspect", "container", "collapsible",
+    "locked", "metaEdit", "tooltip", "link", "placeholders",
+}
+MARKER = "#FF00FF"
+CELL_GAP = 12.0  # px between grid cells (room for strokes and shadows)
+VERSION = "1"  # bump to invalidate caches when rendering changes
+
+
+@dataclass
+class Icon:
+    """A rendered picture. ``pad`` px of the picture lie outside the shape on every side."""
+
+    data: bytes
+    ext: str  # png | jpeg
+    width_px: int
+    height_px: int
+    pad: float = 0.0  # draw.io px
+    rendered: bool = True  # False: the file's own picture, embedded as it is
+
+    @property
+    def key(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()[:20]
+
+
+@dataclass
+class IconRequest:
+    style: str  # draw.io style string to render (no label keys)
+    width: float
+    height: float
+    pad: float
+
+    def key(self, scale: float) -> str:
+        raw = f"{VERSION}|{self.style}|{self.width:.3f}|{self.height:.3f}|{scale:g}|{self.pad:g}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def render_style(raw: dict[str, str]) -> str:
+    """Style string for the icon picture: the file's own keys minus the label/placement keys."""
+    parts = [n for n in raw.get(STYLE_NAMES, "").split(";") if n]
+    parts += [f"{k}={v}" for k, v in raw.items() if k != STYLE_NAMES and k not in TEXT_KEYS]
+    parts.append("noLabel=1")
+    return ";".join(parts) + ";"
+
+
+def picture_pad(style: dict[str, str]) -> float:
+    """Room (px) around the shape for its stroke and shadow, as drawn by draw.io."""
+    pad = math.ceil(get_float(style, "strokeWidth", 1) / 2) + 1
+    if is_true(style, "shadow"):
+        pad += 4
+    return float(pad)
+
+
+def data_image(style: dict[str, str]) -> Icon | None:
+    """``image=data:image/png;base64,...`` (or jpeg) embedded without rendering."""
+    img = style.get("image", "")
+    if not img.startswith("data:image/"):
+        return None
+    head, _, body = img.partition(",")
+    mime = head[5:].split(";")[0]
+    ext = {"image/png": "png", "image/jpeg": "jpeg", "image/jpg": "jpeg"}.get(mime)
+    # draw.io writes "data:image/png,<base64>" (';' separates style keys), so base64 is implied
+    if ext is None:
+        return None
+    try:
+        data = base64.b64decode(body.replace(" ", "+"), validate=False)
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as im:
+            w, h = im.size
+    except Exception:  # noqa: BLE001 - a broken image falls back to rendering
+        return None
+    return Icon(data, ext, w, h, rendered=False)
+
+
+def find_drawio(explicit: str | Path | None = None) -> Path | None:
+    """draw.io Desktop: explicit path, ``DRAWIO_PATH``, PATH, then the usual install places."""
+    cands: list[str | Path | None] = [explicit, os.environ.get("DRAWIO_PATH"), "drawio", "draw.io"]
+    if sys.platform == "win32":
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):
+            if base:
+                cands += [Path(base) / "draw.io" / "draw.io.exe", Path(base) / "Programs" / "draw.io" / "draw.io.exe"]
+    elif sys.platform == "darwin":
+        cands.append("/Applications/draw.io.app/Contents/MacOS/draw.io")
+    else:
+        cands += ["/opt/drawio/drawio", "/usr/bin/drawio", "/snap/bin/drawio", Path.home() / "Applications" / "drawio.AppImage"]
+    for c in cands:
+        if not c:
+            continue
+        p = Path(c)
+        if p.is_file():
+            return p
+        w = shutil.which(str(c))
+        if w:
+            return Path(w)
+    return None
+
+
+def default_cache_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return base / "drawio2vsdx" / "icons"
+
+
+class RenderError(Exception):
+    pass
+
+
+@dataclass
+class IconRenderer:
+    drawio: Path | None
+    cache_dir: Path | None = None
+    scale: float = 3.0
+    timeout: float = 300.0
+    runs: int = field(default=0, init=False)  # draw.io launches (tests)
+
+    def render(self, requests: list[IconRequest]) -> dict[str, Icon]:
+        """Icons by request key; requests that fail are missing from the result."""
+        out: dict[str, Icon] = {}
+        todo: dict[str, IconRequest] = {}
+        for r in requests:
+            k = r.key(self.scale)
+            if k in out or k in todo:
+                continue
+            cached = self._cached(k, r)
+            if cached is not None:
+                out[k] = cached
+            else:
+                todo[k] = r
+        if todo:
+            if self.drawio is None:
+                raise RenderError("draw.io Desktop not found (install it or pass --drawio PATH)")
+            for k, icon in self._render_batch(todo).items():
+                out[k] = icon
+                if self.cache_dir is not None:
+                    try:
+                        self.cache_dir.mkdir(parents=True, exist_ok=True)
+                        (self.cache_dir / f"{k}.png").write_bytes(icon.data)
+                    except OSError as exc:
+                        log.debug("icon cache not writable: %s", exc)
+        return out
+
+    def _cached(self, k: str, r: IconRequest) -> Icon | None:
+        if self.cache_dir is None:
+            return None
+        p = self.cache_dir / f"{k}.png"
+        if not p.is_file():
+            return None
+        data = p.read_bytes()
+        from PIL import Image
+
+        try:
+            with Image.open(io.BytesIO(data)) as im:
+                w, h = im.size
+        except OSError:
+            return None
+        return Icon(data, "png", w, h, r.pad)
+
+    def _render_batch(self, todo: dict[str, IconRequest]) -> dict[str, Icon]:
+        from PIL import Image
+
+        # grid layout, rows of roughly equal width
+        items = list(todo.items())
+        total = sum((r.width + 2 * r.pad + CELL_GAP) * (r.height + 2 * r.pad + CELL_GAP) for _, r in items)
+        row_w = max(max(r.width + 2 * r.pad for _, r in items) + 2 * CELL_GAP, math.sqrt(total) * 1.2)
+        x = y = CELL_GAP
+        row_h = 0.0
+        place: dict[str, tuple[float, float]] = {}
+        for k, r in items:
+            cw, ch = r.width + 2 * r.pad, r.height + 2 * r.pad
+            if x + cw > row_w and x > CELL_GAP:
+                x, y = CELL_GAP, y + row_h + CELL_GAP
+                row_h = 0.0
+            place[k] = (x + r.pad, y + r.pad)  # shape origin
+            x += cw + CELL_GAP
+            row_h = max(row_h, ch)
+        page_w = max(row_w, max(place[k][0] + r.width + r.pad for k, r in items)) + CELL_GAP
+        page_h = y + row_h + CELL_GAP
+        cells = [
+            _vertex("m0", f"fillColor={MARKER};strokeColor=none;", 0, 0, 1, 1),
+            _vertex("m1", f"fillColor={MARKER};strokeColor=none;", page_w - 1, page_h - 1, 1, 1),
+        ]
+        for i, (k, r) in enumerate(items):
+            px, py = place[k]
+            cells.append(_vertex(f"i{i}", r.style, px, py, r.width, r.height))
+        xml = (
+            '<mxfile><diagram id="icons" name="icons"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+            + "".join(cells)
+            + "</root></mxGraphModel></diagram></mxfile>"
+        )
+        with tempfile.TemporaryDirectory(prefix="d2v-") as tmp:
+            src = Path(tmp) / "icons.drawio"
+            png = Path(tmp) / "icons.png"
+            src.write_text(xml, encoding="utf-8")
+            self._run(src, png)
+            with Image.open(png) as im:
+                sheet = im.convert("RGBA")
+        ox, oy, sx, sy = _calibrate(sheet, page_w, page_h)
+        out: dict[str, Icon] = {}
+        for k, r in items:
+            px, py = place[k]
+            box = (
+                round(ox + (px - r.pad) * sx),
+                round(oy + (py - r.pad) * sy),
+                round(ox + (px + r.width + r.pad) * sx),
+                round(oy + (py + r.height + r.pad) * sy),
+            )
+            crop = sheet.crop(box)
+            buf = io.BytesIO()
+            crop.save(buf, "PNG", optimize=True)
+            out[k] = Icon(buf.getvalue(), "png", crop.width, crop.height, r.pad)
+        return out
+
+    def _run(self, src: Path, png: Path) -> None:
+        cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "png", "-s", f"{self.scale:g}", "-t", "--border", "0", "-o", str(png), str(src)]
+        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY") and shutil.which("xvfb-run"):
+            cmd = ["xvfb-run", "-a", *cmd]
+        self.runs += 1
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=self.timeout, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise RenderError(f"draw.io did not run: {exc}") from exc
+        if not png.is_file():
+            raise RenderError(f"draw.io export failed ({res.returncode}): {(res.stderr or res.stdout)[-500:]}")
+
+
+def _vertex(cid: str, style: str, x: float, y: float, w: float, h: float) -> str:
+    return (
+        f'<mxCell id="{cid}" value="" style={quoteattr(style)} vertex="1" parent="1">'
+        f'<mxGeometry x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" as="geometry"/></mxCell>'
+    )
+
+
+def _calibrate(sheet, page_w: float, page_h: float) -> tuple[float, float, float, float]:
+    """Pixel mapping (offset x, offset y, scale x, scale y) from the two corner markers."""
+    import numpy as np
+
+    a = np.asarray(sheet).astype(int)
+    mag = (a[:, :, 0] > 200) & (a[:, :, 1] < 80) & (a[:, :, 2] > 200) & (a[:, :, 3] > 20)
+    h, w = mag.shape
+    q = max(4, min(w, h) // 8)
+
+    def corner(region) -> tuple[float, float]:
+        ys, xs = np.where(region)
+        if len(xs) == 0:
+            raise RenderError("draw.io picture has no calibration marker")
+        return float(xs.min()), float(ys.min())
+
+    x0, y0 = corner(mag[:q, :q])
+    x1, y1 = corner(mag[h - q :, w - q :])
+    x1, y1 = x1 + (w - q), y1 + (h - q)
+    sx = (x1 - x0) / (page_w - 1)
+    sy = (y1 - y0) / (page_h - 1)
+    return x0, y0, sx, sy

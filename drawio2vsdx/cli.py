@@ -62,6 +62,17 @@ def build_parser() -> argparse.ArgumentParser:
         default="never",
         help="how Visio may reroute connectors later (default: never; the draw.io route is kept)",
     )
+    p.add_argument(
+        "--icons",
+        choices=("image", "placeholder"),
+        default="image",
+        help="shapes without a native Visio shape (stencils, images): picture rendered by draw.io (default) or a dashed placeholder",
+    )
+    p.add_argument("--drawio", type=Path, help="path to draw.io Desktop (default: DRAWIO_PATH, PATH, usual install places)")
+    p.add_argument("--icon-cache", type=Path, help="folder for rendered icon pictures (default: user cache folder)")
+    p.add_argument("--no-icon-cache", action="store_true", help="always render icons again")
+    p.add_argument("--icon-scale", type=float, default=3.0, help="icon picture resolution, pixels per draw.io pixel (default 3)")
+    p.add_argument("--fetch-images", action="store_true", help="let draw.io download http(s) images (default: placeholder)")
     p.add_argument("--template", type=Path, help="blank .vsdx saved by Visio to use as package template")
     p.add_argument("--report", type=Path, help="write a report (.json or .md) of simplified/lost elements")
     p.add_argument("--strict", action="store_true", help="fail on unsupported elements instead of warning")
@@ -90,7 +101,18 @@ def main(argv: list[str] | None = None) -> int:
 
     options = ConvertOptions(
         pages=args.pages,
-        write=WriteOptions(scale=args.scale, use_page_size=args.page_size, template=args.template, reroute=args.reroute),
+        write=WriteOptions(
+            scale=args.scale,
+            use_page_size=args.page_size,
+            template=args.template,
+            reroute=args.reroute,
+            icons=args.icons,
+            drawio=args.drawio,
+            icon_cache=args.icon_cache,
+            use_icon_cache=not args.no_icon_cache,
+            icon_scale=args.icon_scale,
+            fetch_images=args.fetch_images,
+        ),
     )
     failed = 0
     used: dict[Path, Path] = {}

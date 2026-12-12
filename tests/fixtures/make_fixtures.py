@@ -295,6 +295,21 @@ def png_with_text(keyword: str, text: str) -> bytes:
     )
 
 
+def solid_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
+    """A w x h PNG in one colour (embedded data: image fixture)."""
+
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    row = b"\x00" + bytes(rgb) * w
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(row * h))
+        + chunk(b"IEND", b"")
+    )
+
+
 def svg_with_content(xml: str) -> str:
     from xml.sax.saxutils import quoteattr
 
@@ -304,6 +319,26 @@ def svg_with_content(xml: str) -> str:
         '<rect x="100" y="80" width="120" height="60" fill="#fff" stroke="#000"/></svg>\n'
     )
 
+
+# --- stage 4: icons ------------------------------------------------------------------------------
+_ROUTER = "sketch=0;points=[];verticalLabelPosition=bottom;html=1;verticalAlign=top;aspect=fixed;align=center;pointerEvents=1;shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;"
+_SWITCH = "sketch=0;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.cisco19.rect;prIcon=l2_switch;fillColor=#005073;strokeColor=#FFFFFF;"
+_PNG_URI = "data:image/png," + base64.b64encode(solid_png(16, 12, (230, 120, 20))).decode("ascii")
+_SVG_URI = "data:image/svg+xml," + base64.b64encode(
+    b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="#2e7d32"/></svg>'
+).decode("ascii")
+ICONS_PAGE = (
+    vx("ic1", "R1", _ROUTER, 40, 40, 50, 34)
+    + vx("ic2", "R2", _ROUTER, 160, 40, 50, 34)  # same picture as R1 (one media part)
+    + vx("ic3", "big", _ROUTER, 280, 30, 100, 68)  # same stencil, other size: own picture
+    + vx("ic4", "rot", _ROUTER + "rotation=30;", 40, 140, 50, 34)  # Visio rotates the picture
+    + vx("ic5", "flip", _ROUTER + "flipH=1;", 160, 140, 50, 34)
+    + vx("ic6", "SW1", _SWITCH, 280, 140, 50, 50)
+    + vx("ic7", "png", "shape=image;html=1;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=0;image=" + _PNG_URI + ";", 40, 240, 48, 36)
+    + vx("ic8", "svg", "shape=image;html=1;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=0;image=" + _SVG_URI + ";", 160, 240, 40, 40)
+    + ed("ie1", ORTH, "ic1", "ic2")
+    + ed("ie2", ORTH, "ic2", "ic6")
+)
 
 # --- stage 3: structure ------------------------------------------------------------------------
 GROUPS_PAGE = (
@@ -408,6 +443,7 @@ FIXTURES: dict[str, str | bytes] = {
         ("s4", "Layers", LAYERS_PAGE),
         ("s5", "Background", BACKGROUND_PAGE),
     ),
+    "icons.drawio": mxfile(("p1", "Icons", model(ICONS_PAGE))),
     "cyrillic.drawio": mxfile(("p1", "Сторінка 1", model(RECT.replace('value="Box"', 'value="Комутатор ядра"')))),
 }
 

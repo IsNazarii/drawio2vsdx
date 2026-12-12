@@ -18,13 +18,13 @@ from pathlib import Path
 
 from lxml import etree
 
-from ..ir import Document
-from ..report import Report
+from ..ir import CellKind, Document
 from ..reader.style import parse_color
+from ..report import Report
 from .content import build_page_contents, edge_extents, layer_names, uses_layers
 from .edge import plan_edges
 from .page import DEFAULT_SCALE, build_page_sheet, compute_layout
-from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_PAGE, REL_PAGES, cell, to_bytes, v
+from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_IMAGE, REL_PAGE, REL_PAGES, cell, to_bytes, v
 
 PAGES_DIR = "visio/pages/"
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, remove_blank_text=False)
@@ -36,6 +36,12 @@ class WriteOptions:
     use_page_size: bool = False
     template: Path | None = None
     reroute: str = "never"  # never | asneeded | freely (Visio ConFixedCode)
+    icons: str = "image"  # image | placeholder: shapes without native geometry (stage 4)
+    drawio: Path | None = None  # draw.io Desktop for icon pictures (None: look it up)
+    icon_cache: Path | None = None  # None: user cache folder
+    use_icon_cache: bool = True
+    icon_scale: float = 3.0  # picture pixels per draw.io pixel
+    fetch_images: bool = False  # let draw.io load http(s) images
 
 
 @dataclass
@@ -110,6 +116,8 @@ def write_vsdx(
     pages_rels = etree.Element(f"{{{NS_RELS}}}Relationships", nsmap={None: NS_RELS})
 
     # background pages (draw.io page colour) are named after their page and come last
+    icons = collect_icons(doc, options, report)
+    media = _Media()
     backgrounds = [i for i, page in enumerate(doc.pages) if _background_color(page)]
     names = unique_page_names([p.name for p in doc.pages] + [f"Background-{doc.pages[i].name or i + 1}" for i in backgrounds])
     bg_ids = {i: len(doc.pages) + k for k, i in enumerate(backgrounds)}
@@ -125,7 +133,17 @@ def write_vsdx(
         if i - 1 in bg_ids:
             pe.set("BackPage", str(bg_ids[i - 1]))
         ids: dict[str, int] = {}
-        parts[pages_dir + f"page{i}.xml"] = to_bytes(build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids))
+        page_icons = {cid: icon for (pi, cid), icon in icons.items() if pi == i - 1}
+        images: list[tuple[str, object]] = []
+        parts[pages_dir + f"page{i}.xml"] = to_bytes(
+            build_page_contents(page, layout, report, plans, edge_notes, options.reroute, ids, page_icons, images)
+        )
+        if images:
+            prels = etree.Element(f"{{{NS_RELS}}}Relationships", nsmap={None: NS_RELS})
+            for rid, icon in images:
+                target = media.add(icon, parts, ct)
+                etree.SubElement(prels, f"{{{NS_RELS}}}Relationship", Id=rid, Type=REL_IMAGE, Target="../media/" + target)
+            parts[_rels_name(pages_dir + f"page{i}.xml")] = to_bytes(prels)
         if shape_ids is not None:
             shape_ids.append(ids)
     for k, i in enumerate(backgrounds):
@@ -149,6 +167,90 @@ def write_vsdx(
         out.write(data)
     else:
         Path(out).write_bytes(data)
+
+
+class _Media:
+    """``visio/media/imageN.ext``, one per distinct picture in the document."""
+
+    def __init__(self) -> None:
+        self.names: dict[str, str] = {}
+
+    def add(self, icon, parts: dict[str, bytes], ct: etree._Element) -> str:
+        name = self.names.get(icon.key)
+        if name is None:
+            name = f"image{len(self.names) + 1}.{icon.ext}"
+            self.names[icon.key] = name
+            parts["visio/media/" + name] = icon.data
+            exts = {d.get("Extension", "").lower() for d in ct.iterchildren(f"{{{NS_CT}}}Default")}
+            if icon.ext not in exts:
+                mime = {"png": "image/png", "jpeg": "image/jpeg"}[icon.ext]
+                first_override = next(ct.iterchildren(f"{{{NS_CT}}}Override"), None)
+                el = etree.Element(f"{{{NS_CT}}}Default", Extension=icon.ext, ContentType=mime)
+                if first_override is not None:
+                    first_override.addprevious(el)
+                else:
+                    ct.append(el)
+        return name
+
+
+def collect_icons(doc: Document, options: WriteOptions, report: Report | None) -> dict[tuple[int, str], object]:
+    """Pictures for every vertex without native geometry, rendered in one draw.io run.
+
+    Returns {(page index, cell id): Icon}; cells missing from it get the dashed placeholder.
+    """
+    from ..icons import (
+        IconRenderer,
+        IconRequest,
+        RenderError,
+        data_image,
+        default_cache_dir,
+        find_drawio,
+        picture_pad,
+        render_style,
+    )
+    from ..mapping.primitives import build_geometry
+    from ..report import Level
+
+    if options.icons != "image":
+        return {}
+    out: dict[tuple[int, str], object] = {}
+    wanted: dict[tuple[int, str], IconRequest] = {}
+    for pi, page in enumerate(doc.pages):
+        for c in page.cells.values():
+            if c.kind != CellKind.VERTEX or not c.visible or c.geometry is None:
+                continue
+            g = c.geometry
+            if g.width <= 0 or g.height <= 0:
+                continue
+            if build_geometry(c.style, g.width, g.height) is not None:
+                continue
+            direct = data_image(c.style) if c.style.get("shape") == "image" else None
+            if direct is not None:
+                out[(pi, c.id)] = direct
+                continue
+            img = c.style.get("image", "")
+            if img.startswith(("http://", "https://")) and not options.fetch_images:
+                if report is not None:
+                    report.add(Level.WARNING, "image-not-fetched", "image from the web not downloaded (use --fetch-images): placeholder", page=page.name, cell=c.id)
+                continue
+            wanted[(pi, c.id)] = IconRequest(render_style(c.raw_style), g.width, g.height, picture_pad(c.style))
+    if not wanted:
+        return out
+    cache = None
+    if options.use_icon_cache:
+        cache = options.icon_cache or default_cache_dir()
+    renderer = IconRenderer(find_drawio(options.drawio), cache, options.icon_scale)
+    try:
+        icons = renderer.render(list(wanted.values()))
+    except RenderError as exc:
+        if report is not None:
+            report.add(Level.WARNING, "icons-not-rendered", f"{exc}: shapes without native geometry written as placeholders")
+        return out
+    for key, req in wanted.items():
+        icon = icons.get(req.key(renderer.scale))
+        if icon is not None:
+            out[key] = icon
+    return out
 
 
 def _page_entry(pages_root, pages_rels, ct, pages_dir: str, n: int, name: str, sheet: etree._Element) -> etree._Element:

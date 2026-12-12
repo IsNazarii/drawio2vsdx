@@ -356,6 +356,93 @@ DATA_MAIN = (
 )
 DATA_P2 = model(_obj("q1", 'label="Back" link="data:page/id,data-p1" tooltip="Back to Main"', _BOX, 40, 40))
 
+# --- house style network (the user's skill network-diagram-drawio, synthetic data) -----------------
+def house_style() -> str:
+    """Zone > groups > device boxes (containers) > icon, texts, port pills; orthogonal
+    pill-to-pill links with line jumps, a Port-channel ellipse and a legend."""
+    zone = "rounded=1;arcSize=2;fillColor=#E0E0E0;strokeColor=#808080;dashed=1;dashPattern=8 4;strokeWidth=1.5;verticalAlign=top;align=left;spacingLeft=14;spacingTop=6;fontSize=16;fontStyle=1;fontColor=#333333;container=1;collapsible=0;recursiveResize=0;"
+    grp = "rounded=1;arcSize=6;fillColor=#FAFAFA;strokeColor=#595959;dashed=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=2;fontSize=14;fontStyle=1;fontColor=#1565C0;container=1;collapsible=0;recursiveResize=0;"
+    box = "rounded=1;arcSize=8;fillColor=#FFFFFF;strokeColor=#4D4D4D;dashed=1;container=1;collapsible=0;recursiveResize=0;"
+    model_st = "text;html=1;align=center;verticalAlign=middle;fontSize=11;fontStyle=1;fontColor=#000000;"
+    host_st = "text;html=1;align=center;verticalAlign=middle;fontSize=10;fontStyle=1;fontColor=#E36C09;"
+    pill_v = "rounded=1;arcSize=50;fillColor=#FCE4D6;strokeColor=#ED7D31;fontColor=#595959;fontStyle=1;fontSize=10;spacing=0;horizontal=0;html=1;"
+    pill_h = pill_v.replace("horizontal=0;", "")
+    link = "edgeStyle=orthogonalEdgeStyle;rounded=0;endArrow=none;startArrow=none;jumpStyle=arc;jumpSize=8;html=1;"
+    fast, slow = "strokeColor=#C00000;strokeWidth=2.5;", "strokeColor=#00A650;strokeWidth=1.5;"
+    out: list[str] = []
+
+    def cell(cid, value, style, parent, x, y, w, h):
+        out.append(vx(cid, value, style, x, y, w, h).replace('parent="1"', f'parent="{parent}"'))
+
+    def device(cid, parent, x, y, model, host, icon, grey=False, ports=()):
+        cell(cid, "", box, parent, x, y, 150, 120)
+        cell(cid + "-m", model, model_st, cid, 5, 4, 140, 18)
+        fill = "#7F7F7F" if grey else "#005073"
+        cell(cid + "-i", "", f"sketch=0;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.cisco19.rect;prIcon={icon};fillColor={fill};strokeColor=#FFFFFF;", cid, 50, 26, 50, 50)
+        cell(cid + "-h", host, host_st, cid, 5, 80, 140, 16)
+        for side, i, name in ports:  # pills on the box border
+            pid = f"{cid}-{side}{i}"
+            if side == "t":
+                cell(pid, name, pill_v, cid, 20 + i * 24, -30, 18, 60)
+            elif side == "b":
+                cell(pid, name, pill_v, cid, 20 + i * 24, 90, 18, 60)
+            elif side == "l":
+                cell(pid, name, pill_h, cid, -30, 20 + i * 24, 60, 18)
+            else:
+                cell(pid, name, pill_h, cid, 120, 20 + i * 24, 60, 18)
+
+    def edge(eid, src, dst, fast_link=True, extra=""):
+        out.append(ed(eid, link + (fast if fast_link else slow) + extra, src, dst))
+
+    cell("zone", "Мережа кампусу · 2026-12-13", zone, "1", 0, 0, 1500, 1080)
+    cell("gcore", "Core", grp, "zone", 520, 60, 460, 220)
+    device("c1", "gcore", 40, 60, "C9500-48Y4C", "CORE-1", "l3_switch", ports=(("b", 0, "Te1/0/1"), ("b", 1, "Te1/0/2"), ("b", 2, "Te1/0/3"), ("r", 0, "Hu1/0/49"), ("t", 0, "Te1/0/48")))
+    device("c2", "gcore", 270, 60, "C9500-48Y4C", "CORE-2", "l3_switch", ports=(("b", 0, "Te1/0/1"), ("b", 1, "Te1/0/2"), ("b", 2, "Te1/0/3"), ("l", 0, "Hu1/0/49"), ("t", 0, "Te1/0/48")))
+    edge("svl", "c1-r0", "c2-l0", extra="dashed=1;strokeColor=#2E75B6;")
+    cell("gedge", "Edge", grp, "zone", 980, 60, 460, 220)
+    device("fw1", "gedge", 40, 60, "FortiGate 200F", "FW-1", "firewall", grey=True, ports=(("b", 0, "port1"), ("l", 0, "ha")))
+    device("fw2", "gedge", 270, 60, "FortiGate 200F", "FW-2", "firewall", grey=True, ports=(("b", 0, "port1"), ("l", 0, "ha")))
+    edge("ha", "fw1-l0", "fw2-l0", fast_link=False, extra="dashed=1;strokeColor=#A6A6A6;")
+    edge("up1", "c1-t0", "fw1-b0")
+    edge("up2", "c2-t0", "fw2-b0")
+    cell("gring", "Ring", grp, "zone", 40, 360, 1420, 260)
+    ring = []
+    for k in range(6):
+        cid = f"r{k + 1}"
+        ring.append(cid)
+        device(cid, "gring", 40 + k * 230, 80, "C9200L-48P-4X", f"RING{k + 1}", "l2_switch",
+               ports=(("t", 0, "Te1/1/1"), ("t", 1, "Te1/1/2"), ("l", 0, "Te1/1/3"), ("r", 0, "Te1/1/4"), ("b", 0, "Gi1/0/48"), ("b", 1, "Gi1/0/47")))
+    for k in range(5):
+        edge(f"ring{k}", f"{ring[k]}-r0", f"{ring[k + 1]}-l0")
+    edge("ringc", f"{ring[-1]}-t1", "c2-b2")
+    edge("ringa", f"{ring[0]}-t1", "c1-b2")
+    # Port-channel: two members from CORE to RING3/RING4 crossing other links
+    edge("po1a", "c1-b0", "r3-t0")
+    edge("po1b", "c1-b1", "r3-t1")
+    edge("po2a", "c2-b0", "r4-t0")
+    edge("po2b", "c2-b1", "r4-t1", extra="dashed=1;dashPattern=6 3;strokeColor=#7030A0;")
+    cell("po1", "Po1 (SU, LACP)", "ellipse;fillColor=none;strokeWidth=1.5;strokeColor=#C00000;html=1;labelPosition=right;align=left;fontSize=9;", "c1", 14, 84, 52, 36)
+    cell("gacc", "Access", grp, "zone", 40, 680, 1420, 230)
+    for k in range(8):
+        cid = f"a{k + 1}"
+        device(cid, "gacc", 20 + k * 175, 70, "C9200-24P", f"ACC{k + 1}", "l2_switch", grey=k % 4 == 3, ports=(("t", 0, "Gi1/0/1"),))
+        edge(f"acc{k}", f"{ring[k % 6]}-b{k // 6}", f"{cid}-t0", fast_link=False)
+    # legend
+    legend = "rounded=1;arcSize=4;fillColor=#FFFFFF;strokeColor=#808080;verticalAlign=top;align=left;spacingLeft=8;fontSize=12;fontStyle=1;container=1;collapsible=0;recursiveResize=0;html=1;"
+    cell("legend", "Легенда", legend, "zone", 40, 930, 700, 130)
+    items = [("10G+", fast), ("1G", slow), ("suspended", "dashed=1;dashPattern=6 3;strokeColor=#7030A0;"), ("down", "dashed=1;strokeColor=#A6A6A6;"), ("StackWise Virtual", "dashed=1;strokeColor=#2E75B6;")]
+    for k, (name, st) in enumerate(items):
+        y = 30 + k * 18
+        out.append(
+            f'<mxCell id="lg{k}" value="" style="endArrow=none;html=1;{st}" edge="1" parent="legend">'
+            f'<mxGeometry relative="1" as="geometry"><mxPoint x="20" y="{y + 8}" as="sourcePoint"/><mxPoint x="90" y="{y + 8}" as="targetPoint"/></mxGeometry></mxCell>'
+        )
+        cell(f"lt{k}", name, "text;html=1;align=left;verticalAlign=middle;fontSize=10;", "legend", 100, y, 200, 16)
+    cell("lp", "Te1/1/1", pill_h, "legend", 320, 30, 60, 18)
+    cell("lpt", "порт", "text;html=1;align=left;fontSize=10;", "legend", 390, 30, 100, 18)
+    return model("".join(out), pageWidth="1600", pageHeight="1150")
+
+
 # --- stage 4: icons ------------------------------------------------------------------------------
 _ROUTER = "sketch=0;points=[];verticalLabelPosition=bottom;html=1;verticalAlign=top;aspect=fixed;align=center;pointerEvents=1;shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;"
 _SWITCH = "sketch=0;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.cisco19.rect;prIcon=l2_switch;fillColor=#005073;strokeColor=#FFFFFF;"
@@ -479,6 +566,7 @@ FIXTURES: dict[str, str | bytes] = {
         ("s4", "Layers", LAYERS_PAGE),
         ("s5", "Background", BACKGROUND_PAGE),
     ),
+    "house-style.drawio": mxfile(("hs", "Топологія", house_style())),
     "data.drawio": mxfile(("data-p1", "Main", DATA_MAIN), ("data-p2", "Second page", DATA_P2)),
     "icons.drawio": mxfile(("p1", "Icons", model(ICONS_PAGE))),
     "cyrillic.drawio": mxfile(("p1", "Сторінка 1", model(RECT.replace('value="Box"', 'value="Комутатор ядра"')))),

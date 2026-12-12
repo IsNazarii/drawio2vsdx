@@ -40,6 +40,7 @@ SSIM_VISIO: dict[str, float] = {
     "ring-censored.vsdx": 0.97,  # with stage 4 icons: 0.991
     "icons.vsdx": 0.80,
     "data.vsdx": 0.85,  # measured 0.944 / 0.898
+    "house-style.vsdx": 0.90,  # measured 0.930
     # pages: groups, containers, table, layers (hidden layer widens the Visio page), background
     "structure.vsdx": 0.65,
 }

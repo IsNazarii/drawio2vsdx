@@ -228,7 +228,7 @@ class _Writer:
         geo = build_geometry(c.style, g.width, g.height)
         if geo is None:
             name = shape_name(c.style)
-            self.note(Level.UNSUPPORTED, "shape-placeholder", f"shape '{name}' has no native geometry yet: dashed placeholder (stage 4: image)", c.id)
+            self.note(Level.UNSUPPORTED, "shape-placeholder", f"shape '{name}' has no native Visio geometry and no picture: dashed placeholder", c.id)
             c = _placeholder(c)
             geo = ShapeGeometry(PathBuilder().rect(0, 0, g.width, g.height).fill_and_stroke().paths)
         shape, notes = build_shape(self.next_id, c, geo, layout)

@@ -35,6 +35,8 @@ SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
     # LibreOffice frames every picture in its default blue (Visio's own PNG files too);
     # draw.io's importer places labels of pictures differently. Measured 0.682 / 0.782.
     "icons.drawio": (0.62, 0.72),
+    "house-style.drawio": (0.90, 0.90),  # measured 0.943 / 0.937
+    "data.drawio": (0.85, 0.93),  # measured 0.891 / 0.973
 }
 BLANK_EXPECTED = ["empty.drawio", "empty-diagram-element.drawio"]
 

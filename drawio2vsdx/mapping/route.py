@@ -334,23 +334,69 @@ def triangle_perimeter(b: TState, vertex, nxt: P, orth: bool) -> P:
     return result if result is not None else P(x + w / 2, y + h / 2)
 
 
+def polygon_perimeter(b: TState, vertex, nxt: P, orth: bool) -> P | None:
+    """draw.io's Parallelogram/Trapezoid/Step/HexagonPerimeter2 (Shapes.js): the nearest
+    crossing of centre->next with the shape's outline (``mxUtils.getPerimeterPoint``). The
+    outline is the shape's own polygon, as drawn by :mod:`.primitives`."""
+    from .primitives import build_geometry
+
+    geo = build_geometry(vertex.style, b.width, b.height) if vertex is not None else None
+    ops = geo.paths[0].ops if geo is not None and geo.paths else []
+    if not ops or any(op[0] not in ("M", "L", "Z") for op in ops):
+        return rectangle_perimeter(b, vertex, nxt, orth)
+    pts = [P(b.x + op[1], b.y + op[2]) for op in ops if op[0] in ("M", "L")]
+    pts.append(pts[0])
+    c = P(b.cx, b.cy)
+    if orth:
+        if nxt.x < b.x or nxt.x > b.x + b.width:
+            c.y = nxt.y
+        else:
+            c.x = nxt.x
+    best: P | None = None
+    best_d = 0.0
+    for a, z in zip(pts, pts[1:], strict=False):
+        q = intersection(a.x, a.y, z.x, z.y, c.x, c.y, nxt.x, nxt.y)
+        if q is not None:
+            d = (nxt.x - q.x) ** 2 + (nxt.y - q.y) ** 2
+            if best is None or d < best_d:
+                best, best_d = q, d
+    return best
+
+
+def orthogonal_perimeter(b: TState, vertex, nxt: P, orth: bool) -> P:
+    """draw.io ``OrthogonalPerimeter``: the rectangle, always orthogonal."""
+    return rectangle_perimeter(b, vertex, nxt, True)
+
+
+def lifeline_perimeter(b: TState, vertex, nxt: P, orth: bool) -> P:
+    """draw.io ``LifelinePerimeter`` (UML sequence diagrams): on the dashed line below the
+    head, at the height of the other end."""
+    size = get_float(vertex.style, "size", 40) if vertex is not None else 40.0
+    sw = get_float(vertex.style, "strokeWidth", 1) / 2 - 1 if vertex is not None else -0.5
+    if nxt.x < b.cx:
+        sw += 1
+    return P(b.cx - sw, min(b.y + b.height, max(b.y + size, nxt.y)))
+
+
 PERIMETERS = {
     "rectanglePerimeter": rectangle_perimeter,
+    "orthogonalPerimeter": orthogonal_perimeter,
+    "lifelinePerimeter": lifeline_perimeter,
     "ellipsePerimeter": ellipse_perimeter,
     "rhombusPerimeter": rhombus_perimeter,
     "trianglePerimeter": triangle_perimeter,
+    "hexagonPerimeter2": polygon_perimeter,
+    "parallelogramPerimeter": polygon_perimeter,
+    "trapezoidPerimeter": polygon_perimeter,
+    "stepPerimeter": polygon_perimeter,
 }
+# mxGraph's old HexagonPerimeter (older diagrams): the outline is the same hexagon, the
+# orthogonal handling differs slightly -> the polygon, reported.
+OUTLINE_PERIMETERS = {"hexagonPerimeter"}
 # draw.io perimeters not ported yet: approximated by the bounding rectangle (reported).
 APPROX_PERIMETERS = {
-    "hexagonPerimeter",
-    "hexagonPerimeter2",
-    "parallelogramPerimeter",
-    "trapezoidPerimeter",
-    "stepPerimeter",
     "calloutPerimeter",
-    "orthogonalPerimeter",
     "backbonePerimeter",
-    "lifelinePerimeter",
 }
 
 
@@ -931,6 +977,9 @@ class Router:
         name = t.style.get("perimeter", "rectanglePerimeter")
         if name in PERIMETERS:
             return PERIMETERS[name]
+        if name in OUTLINE_PERIMETERS:
+            self.notes.append(f"perimeter '{name}' approximated by the shape's outline")
+            return polygon_perimeter
         if name in APPROX_PERIMETERS:
             self.notes.append(f"perimeter '{name}' approximated by the bounding rectangle")
             return rectangle_perimeter

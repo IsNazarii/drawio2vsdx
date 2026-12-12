@@ -443,6 +443,40 @@ def house_style() -> str:
     return model("".join(out), pageWidth="1600", pageHeight="1150")
 
 
+# --- perimeters of polygon shapes -----------------------------------------------------------------
+def perimeters() -> str:
+    shapes = [
+        ("hx", "shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=20;"),
+        ("hy", "shape=hexagon;perimeter=hexagonPerimeter2;size=0.3;direction=south;"),
+        ("pa", "shape=parallelogram;perimeter=parallelogramPerimeter;fixedSize=1;"),
+        ("pb", "shape=parallelogram;perimeter=parallelogramPerimeter;size=0.3;direction=north;"),
+        ("tz", "shape=trapezoid;perimeter=trapezoidPerimeter;fixedSize=1;"),
+        ("tw", "shape=trapezoid;perimeter=trapezoidPerimeter;direction=west;"),
+        ("st", "shape=step;perimeter=stepPerimeter;fixedSize=1;"),
+        ("sf", "shape=step;perimeter=stepPerimeter;flipH=1;"),
+    ]
+    out = []
+    for i, (cid, st) in enumerate(shapes):
+        x, y = 200 + (i % 4) * 200, 160 + (i // 4) * 260
+        out.append(vx(cid, cid, "whiteSpace=wrap;html=1;" + st, x, y, 120, 70))
+        # straight edges from four directions, one orthogonal with a waypoint
+        out.append(ed(f"{cid}-a", "endArrow=none;html=1;", None, cid, sp=(x - 60, y - 50)))
+        out.append(ed(f"{cid}-b", "endArrow=none;html=1;", None, cid, sp=(x + 170, y + 20)))
+        out.append(ed(f"{cid}-c", "endArrow=none;html=1;", None, cid, sp=(x + 30, y + 150)))
+        out.append(ed(f"{cid}-d", "edgeStyle=orthogonalEdgeStyle;endArrow=none;html=1;", None, cid, sp=(x - 70, y + 110)))
+    # UML lifelines and orthogonalPerimeter
+    out.append(vx("ll", "obj", "shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;size=40;", 200, 720, 100, 300))
+    out.append(vx("l2", "obj2", "shape=umlLifeline;perimeter=lifelinePerimeter;html=1;size=30;strokeWidth=3;", 500, 720, 100, 300))
+    out.append(ed("ll-a", "endArrow=block;html=1;", "ll", "l2", points=((400, 800),)))
+    out.append(ed("ll-b", "endArrow=block;html=1;", "l2", "ll", points=((400, 900),)))
+    out.append(ed("ll-c", "endArrow=none;html=1;", None, "ll", sp=(80, 700)))
+    out.append(ed("ll-d", "endArrow=none;html=1;", None, "l2", sp=(700, 1100)))
+    out.append(vx("op", "orth", "perimeter=orthogonalPerimeter;html=1;", 760, 760, 120, 70))
+    out.append(ed("op-a", "endArrow=none;html=1;", None, "op", sp=(700, 700)))
+    out.append(ed("op-b", "endArrow=none;html=1;", None, "op", sp=(820, 900)))
+    return model("".join(out))
+
+
 # --- stage 4: icons ------------------------------------------------------------------------------
 _ROUTER = "sketch=0;points=[];verticalLabelPosition=bottom;html=1;verticalAlign=top;aspect=fixed;align=center;pointerEvents=1;shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;"
 _SWITCH = "sketch=0;html=1;aspect=fixed;pointerEvents=1;shape=mxgraph.cisco19.rect;prIcon=l2_switch;fillColor=#005073;strokeColor=#FFFFFF;"
@@ -566,6 +600,7 @@ FIXTURES: dict[str, str | bytes] = {
         ("s4", "Layers", LAYERS_PAGE),
         ("s5", "Background", BACKGROUND_PAGE),
     ),
+    "perimeters.drawio": mxfile(("pm", "Perimeters", perimeters())),
     "house-style.drawio": mxfile(("hs", "Топологія", house_style())),
     "data.drawio": mxfile(("data-p1", "Main", DATA_MAIN), ("data-p2", "Second page", DATA_P2)),
     "icons.drawio": mxfile(("p1", "Icons", model(ICONS_PAGE))),

@@ -362,7 +362,7 @@ def _svg_paths(svg: str) -> dict[str, list[tuple[float, float]]]:
 
 
 @pytest.mark.render
-@pytest.mark.parametrize("name", ["edges-routes.drawio", "edges-style.drawio", "edge-basic.drawio"])
+@pytest.mark.parametrize("name", ["edges-routes.drawio", "edges-style.drawio", "edge-basic.drawio", "perimeters.drawio"])
 def test_routes_match_drawio_svg(name, tmp_path):
     import tools
 
@@ -393,3 +393,18 @@ def test_routes_match_drawio_svg(name, tmp_path):
         assert all(near(a, b) for a, b in zip(ours[1:-1], theirs[1:-1])), eid
         assert near(ours[0], theirs[0]) or cut_by_marker(ours[0], ours[1], theirs[0]), eid
         assert near(ours[-1], theirs[-1]) or cut_by_marker(ours[-1], ours[-2], theirs[-1]), eid
+
+
+def test_ids_that_are_not_valid_in_xml_comments(tmp_path):
+    """draw.io templates use ids such as 'a--1' (regression: XML comment slot)."""
+    from make_fixtures import ed, model, mxfile, vx
+
+    from drawio2vsdx.convert import ConvertOptions, convert
+    from drawio2vsdx.validate import check_vsdx
+
+    src = tmp_path / "ids.drawio"
+    cells = vx("v--1", "A", "rounded=0;", 0, 0, 40, 40) + vx("v-", "B", "rounded=0;", 100, 0, 40, 40) + ed("e--2-", "", "v--1", "v-")
+    src.write_text(mxfile(("p", "p", model(cells))), encoding="utf-8")
+    out = tmp_path / "ids.vsdx"
+    convert(src, out, ConvertOptions())
+    assert check_vsdx(out) == []

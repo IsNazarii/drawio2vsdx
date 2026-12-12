@@ -49,6 +49,10 @@ TEXT_KEYS = {
 MARKER = "#FF00FF"
 CELL_GAP = 12.0  # px between grid cells (room for strokes and shadows)
 VERSION = "1"  # bump to invalidate caches when rendering changes
+# Memory bounds for draw.io and Pillow: pixels of one rendered sheet, and of one icon (big
+# icons, e.g. a background image of a whole page, are drawn at a lower resolution).
+MAX_SHEET_PX = 16_000_000
+MAX_ICON_PX = 8_000_000
 
 
 @dataclass
@@ -290,6 +294,26 @@ class IconRenderer:
         return {k: frags[f"i{i}"] for i, (k, _) in enumerate(items) if f"i{i}" in frags}
 
     def _render_batch(self, todo: dict[str, IconRequest]) -> dict[str, Icon]:
+        """Sheets of at most MAX_SHEET_PX pixels; an icon above MAX_ICON_PX gets a sheet of
+        its own at a lower scale (draw.io and Pillow memory stay bounded)."""
+        out: dict[str, Icon] = {}
+        batch: dict[str, IconRequest] = {}
+        area = 0.0
+        for k, r in todo.items():
+            px = (r.width + 2 * r.pad + CELL_GAP) * (r.height + 2 * r.pad + CELL_GAP) * self.scale**2
+            if px > MAX_ICON_PX:
+                out.update(self._render_sheet({k: r}, self.scale * math.sqrt(MAX_ICON_PX / px)))
+                continue
+            if batch and area + px > MAX_SHEET_PX:
+                out.update(self._render_sheet(batch, self.scale))
+                batch, area = {}, 0.0
+            batch[k] = r
+            area += px
+        if batch:
+            out.update(self._render_sheet(batch, self.scale))
+        return out
+
+    def _render_sheet(self, todo: dict[str, IconRequest], scale: float) -> dict[str, Icon]:
         from PIL import Image
 
         items = list(todo.items())
@@ -298,7 +322,7 @@ class IconRenderer:
             src = Path(tmp) / "icons.drawio"
             png = Path(tmp) / "icons.png"
             src.write_text(xml, encoding="utf-8")
-            self._run(src, png)
+            self._run(src, png, scale=scale)
             with Image.open(png) as im:
                 sheet = im.convert("RGBA")
         ox, oy, sx, sy = _calibrate(sheet, page_w, page_h)
@@ -317,9 +341,10 @@ class IconRenderer:
             out[k] = Icon(buf.getvalue(), "png", crop.width, crop.height, r.pad)
         return out
 
-    def _run(self, src: Path, png: Path, fmt: str = "png") -> None:
+    def _run(self, src: Path, png: Path, fmt: str = "png", scale: float | None = None) -> None:
         if fmt == "png":
-            cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "png", "-s", f"{self.scale:g}", "-t", "--border", "0", "-o", str(png), str(src)]
+            s = f"{(scale or self.scale):.4g}"
+            cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "png", "-s", s, "-t", "--border", "0", "-o", str(png), str(src)]
         else:
             cmd = [str(self.drawio), "--no-sandbox", "-x", "-f", "svg", "--border", "0", "-o", str(png), str(src)]
         if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY") and shutil.which("xvfb-run"):

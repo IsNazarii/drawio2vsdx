@@ -193,3 +193,20 @@ def test_committed_cache_gives_pictures_without_drawio(tmp_path):
     assert "icons-not-rendered" not in codes and "shape-placeholder" not in codes
     assert sum(1 for n in zf.namelist() if n.startswith("visio/media/")) == 5
     assert check_vsdx(out) == []
+
+
+@pytest.mark.icons
+def test_memory_bounds(tmp_path, drawio, monkeypatch):
+    """Big icons are drawn at a lower resolution and sheets are split (regression: a draw.io
+    template with a page-sized image made a 93-megapixel sheet and the host ran out of memory)."""
+    router = render_style(parse_style("shape=mxgraph.cisco.routers.router;fillColor=#036897;strokeColor=#ffffff;"))
+    big = IconRequest(router, 3000, 2000, 2)
+    r = IconRenderer(drawio, None, scale=3)
+    icon = r.render([big])[big.key(3)]
+    assert icon.width_px * icon.height_px <= icons_mod.MAX_ICON_PX * 1.05
+    assert icon.width_px == pytest.approx(3004 * 3 * (icons_mod.MAX_ICON_PX / ((3004 + 12) * (2004 + 12) * 9)) ** 0.5, rel=0.03)
+    monkeypatch.setattr(icons_mod, "MAX_SHEET_PX", 70_000)
+    small = [IconRequest(router, 50 + i, 34, 2) for i in range(6)]  # ~30 000 px each at x3: 2 per sheet
+    r2 = IconRenderer(drawio, None, scale=3)
+    got = r2.render(small)
+    assert len(got) == 6 and r2.runs == 3

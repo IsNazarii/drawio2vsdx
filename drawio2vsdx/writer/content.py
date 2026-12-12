@@ -114,7 +114,7 @@ class _Writer:
         if c.kind == CellKind.EDGE:
             # written after all vertices (glue needs their IDs), on the page itself; the slot
             # keeps the z-order (after the outermost group that holds the edge)
-            slot = etree.Comment(f"edge {c.id}")
+            slot = etree.Comment("edge")  # placeholder only (cell ids may contain "--")
             self.shapes.append(slot)
             self.pending_edges.append((c, self.next_id, slot))
             self.next_id += 1

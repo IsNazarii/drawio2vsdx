@@ -302,3 +302,31 @@ def test_hidden_layer_is_hidden_visio_layer():
     assert [(ly["Name"], ly["Visible"]) for ly in layers] == [("Background", "1"), ("Overlay", "1"), ("Hidden", "0")]
     member = {_text(s): _cell(s, "LayerMember") for s in _shapes(page)}
     assert member == {"base": "0", "over": "1", "hidden": "2"}
+
+
+# --- text width (labels draw.io does not wrap must not wrap in Visio) ------------------------
+@pytest.mark.parametrize(
+    ("text", "font", "bold", "size_px", "visio_in"),
+    [
+        # Visio 2024 TEXTWIDTH(TheText) minus the 2 px + 2 px margins, from the template corpus
+        ("No", "Verdana", False, 12, 0.241),
+        ("2", "Verdana", True, 100, 1.076),
+        ("GOVERNANCE", "Helvetica", False, 12, 0.912),
+    ],
+)
+def test_text_width_matches_visio(text, font, bold, size_px, visio_in):
+    from drawio2vsdx.ir import TextParagraph, TextRun
+    from drawio2vsdx.writer.text import base_format, estimate_size
+
+    style = {"fontFamily": font, "fontSize": str(size_px), "fontStyle": "1" if bold else "0"}
+    w, _ = estimate_size([TextParagraph(runs=[TextRun(text=text)])], base_format(style))
+    assert w == pytest.approx(visio_in * S - 4, abs=0.6)
+
+
+def test_text_width_fonts_and_scripts():
+    from drawio2vsdx.writer.text import text_em
+
+    assert text_em("relation", "Verdana") > text_em("relation", "Helvetica") * 1.1
+    assert text_em("Ж", "Arial") > text_em("ж", "Arial") > 0.6
+    assert text_em("é") == text_em("e")  # accented letter: its base letter
+    assert text_em("abc", "No Such Font") > text_em("abc", "Arial")  # unknown font: wider

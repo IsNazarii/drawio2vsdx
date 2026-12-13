@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from lxml import etree
 
 from ..ir import TextParagraph
 from ..reader.style import DEFAULT_FONT_COLOR, DEFAULT_SPACING, LINE_HEIGHT, get_float, parse_color
+from .fontmetrics import CHARSET, WIDTHS
 from .xmlutil import cell, v
 
 # Fonts draw.io uses that Windows does not have (Windows itself substitutes Helvetica -> Arial).
@@ -17,9 +19,44 @@ FONT_MAP = {"helvetica": "Arial", "helvetica neue": "Arial"}
 _XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 _HALIGN = {"left": 0, "start": 0, "center": 1, "right": 2, "end": 2, "justify": 3}
 _VALIGN = {"top": 0, "middle": 1, "bottom": 2}
-# Average advance of Helvetica/Arial glyphs in em (used only to keep non-wrapping labels on one line).
-_EM_WIDTH = 0.55
-_EM_WIDTH_BOLD = 0.6
+# Fonts without measured metrics (not on Windows: Visio substitutes them) are taken as
+# Arial this much wider.
+_UNKNOWN_FONT_FACTOR = 1.1
+_FONT_ALIAS = {"helvetica": "arial", "helvetica neue": "arial", "times": "times new roman", "courier": "courier new"}
+_METRICS: dict[str, tuple[dict[str, float], dict[str, float]]] = {}
+
+
+def _metrics(font: str, bold: bool) -> tuple[dict[str, float], float]:
+    """(char -> width in em, factor) for a Visio font name."""
+    key = font.lower()
+    key = _FONT_ALIAS.get(key, key)
+    factor = 1.0
+    if key not in WIDTHS:
+        key, factor = "arial", _UNKNOWN_FONT_FACTOR
+    if key not in _METRICS:
+        _METRICS[key] = tuple(dict(zip(CHARSET, (int(w) / 1000 for w in ws.split()), strict=True)) for ws in WIDTHS[key])
+    return _METRICS[key][1 if bold else 0], factor
+
+
+def char_em(ch: str, font: str = "Arial", bold: bool = False) -> float:
+    """Advance width of ``ch`` in em, as Windows draws ``font``."""
+    table, factor = _metrics(font, bold)
+    w = table.get(ch)
+    if w is None:
+        if ch == "\t":
+            w = 4 * table[" "]
+        elif unicodedata.east_asian_width(ch) in ("W", "F"):
+            w = 1.0
+        elif unicodedata.category(ch).startswith("M"):
+            w = 0.0
+        else:
+            base = unicodedata.normalize("NFD", ch)[0]  # accented Latin: its base letter
+            w = table.get(base) or table["W" if ch.isupper() else "n"]
+    return w * factor
+
+
+def text_em(text: str, font: str = "Arial", bold: bool = False) -> float:
+    return sum(char_em(c, font, bold) for c in text)
 
 
 def map_font(name: str | None) -> str:
@@ -78,10 +115,15 @@ def run_formats(paragraphs: list[TextParagraph], base: CharFormat) -> list[list[
 
 
 def estimate_size(paragraphs: list[TextParagraph], base: CharFormat) -> tuple[float, float]:
-    """Rough (width, height) in px of unwrapped text."""
+    """(width, height) in px that Visio needs for the text without wrapping it.
+
+    Visio's TEXTWIDTH is the advance width of the line plus one space of the last run's
+    font (measured in Visio 2024 on 3000+ labels), so the space is included here.
+    """
     width, height = 0.0, 0.0
     for runs in run_formats(paragraphs, base):
-        lw = sum(len(t) * f.size_px * (_EM_WIDTH_BOLD if f.bold else _EM_WIDTH) for t, f in runs)
+        last = runs[-1][1] if runs else base
+        lw = sum(text_em(t, f.font, f.bold) * f.size_px for t, f in runs) + char_em(" ", last.font, last.bold) * last.size_px
         lh = max((f.size_px for _, f in runs), default=base.size_px) * LINE_HEIGHT
         width, height = max(width, lw), height + lh
     return width, height
@@ -243,7 +285,7 @@ def text_block(
 
     if horizontal and style.get("whiteSpace") != "wrap" and paragraphs:
         tw, _ = estimate_size(paragraphs, base_format(style))
-        need = tw * 1.1 + margins[0] + margins[2] + 2  # estimate is rough: 10% + 2px slack
+        need = tw + margins[0] + margins[2] + 2  # 2 px slack
         if need > bw:
             align = style.get("align", "center")
             if align in ("left", "start"):

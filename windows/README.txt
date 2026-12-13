@@ -20,7 +20,7 @@ Command line
 
 With Python instead of the exe
   The same tool is also a Python package (Python 3.11 or newer):
-  py -m pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.1.0/drawio2vsdx-0.1.0-py3-none-any.whl
+  py -m pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.2.0/drawio2vsdx-0.2.0-py3-none-any.whl
   py -m drawio2vsdx "schema 1.drawio"
 
 Icons (shapes without a Visio equivalent, e.g. Cisco stencils) are drawn by draw.io

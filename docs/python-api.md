@@ -18,13 +18,13 @@
 Python 3.11 or newer. The only dependencies are `lxml` and `Pillow`, both installed from wheels, so nothing is compiled.
 
 ```
-pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.1.0/drawio2vsdx-0.1.0-py3-none-any.whl
+pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.2.0/drawio2vsdx-0.2.0-py3-none-any.whl
 ```
 
 In `requirements.txt` or the `dependencies` of a `pyproject.toml`, the same release is pinned with:
 
 ```
-drawio2vsdx @ https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.1.0/drawio2vsdx-0.1.0-py3-none-any.whl
+drawio2vsdx @ https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.2.0/drawio2vsdx-0.2.0-py3-none-any.whl
 ```
 
 ## Quick start

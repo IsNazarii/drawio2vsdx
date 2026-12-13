@@ -40,7 +40,7 @@ Both convert the same way. Visio is needed only to open the result, not to conve
 2. **Install drawio2vsdx** with one command (it downloads the package from this repository's Releases):
 
    ```
-   pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.1.0/drawio2vsdx-0.1.0-py3-none-any.whl
+   pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.2.0/drawio2vsdx-0.2.0-py3-none-any.whl
    ```
 
    - On Windows, if `pip` is not found, use `py -m pip install …` with the same link.

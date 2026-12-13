@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow [semantic versioning](https://semver.org/) for the public interface described in [docs/python-api.md](docs/python-api.md#what-is-public).
 
-## Unreleased
+## 0.2.0 — 2026-12-13
 
 - **Icons are editable Visio shapes by default** (`--icons vector`). `--icons image` gives the previous pictures.
 - **Public Python API.** `convert`, `ConvertOptions`, `WriteOptions`, `Report`, `Level` and the error types can be imported from `drawio2vsdx` directly. `convert()` accepts `str` paths and writes to any binary file object.

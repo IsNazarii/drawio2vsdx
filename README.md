@@ -29,38 +29,82 @@ Everything that is not converted exactly is listed in the report (`--report`), w
 
 ## Install
 
-Two equivalent ways: a Windows package that needs nothing else, or the Python package (any OS). Both give the same `drawio2vsdx` command.
+There are two ways to get the `drawio2vsdx` command. Pick one:
 
-**Windows, no Python:**
+- **Python** — if Python is installed, or you can install it. Works on Windows, Linux and macOS.
+- **Windows package** — a ready `.exe`, nothing else to install, plus a right-click menu entry.
+
+Both convert the same way. Visio is needed only to open the result, not to convert.
+
+### Option 1: Python
+
+1. **Check Python.** You need version 3.11 or newer:
+
+   ```
+   python --version
+   ```
+
+   On Windows the command may be `py --version`. If Python is missing, install it from [python.org](https://www.python.org/downloads/). On Windows, tick **"Add python.exe to PATH"** in the installer.
+
+2. **Install drawio2vsdx** with one command (it downloads the package from this repository's Releases):
+
+   ```
+   pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.1.0/drawio2vsdx-0.1.0-py3-none-any.whl
+   ```
+
+   - On Windows, if `pip` is not found, use `py -m pip install …` with the same link.
+   - The dependencies (`lxml`, `Pillow`) are installed automatically; nothing is compiled.
+   - On Linux, if pip refuses with "externally-managed-environment", install into a virtual environment (`python -m venv ~/.venvs/drawio2vsdx`, then use its `bin/pip`).
+
+3. **Convert a diagram:**
+
+   ```
+   drawio2vsdx "my diagram.drawio"
+   ```
+
+   `my diagram.vsdx` appears next to the input file.
+
+   If Windows says the `drawio2vsdx` command is not found, run it through Python instead. It is the same tool:
+
+   ```
+   py -m drawio2vsdx "my diagram.drawio"
+   ```
+
+To update, run the `pip install` command with the newer version's link. To remove the tool: `pip uninstall drawio2vsdx`.
+
+### Option 2: Windows package (no Python)
 
 1. Download `drawio2vsdx-windows.zip` from [Releases](https://github.com/IsNazarii/drawio2vsdx/releases).
-2. Unpack it, e.g. to `C:\Tools\drawio2vsdx`.
-3. Double click `install-sendto.cmd`.
+2. Unpack it into a folder you keep, e.g. `C:\Tools\drawio2vsdx`. The menu entry points to this folder, so do not move it later.
+3. Double click `install-sendto.cmd` once. This adds **Send to → drawio2vsdx (Visio)** to the right-click menu of Windows Explorer.
+4. To convert, right click `.drawio` files or a folder → **Send to → drawio2vsdx (Visio)**.
+   - The `.vsdx` files appear next to them.
+   - If something goes wrong, a window stays open and says what happened.
 
-To convert, right click `.drawio` files or a folder → **Send to → drawio2vsdx (Visio)**. The `.vsdx` files appear next to them. Run `install-sendto.cmd -Uninstall` to remove the menu entry.
+The `.exe` also works from the command line: `C:\Tools\drawio2vsdx\drawio2vsdx.exe "my diagram.drawio"`.
 
-**With Python 3.11+** (Windows, Linux, macOS). Any of these installs the `drawio2vsdx` command; dependencies (`lxml`, `Pillow`) come as ready wheels, nothing is compiled.
+To remove the menu entry, run `install-sendto.cmd -Uninstall`, then delete the folder.
 
-```
-pipx install drawio2vsdx-VERSION-py3-none-any.whl   # wheel from Releases (no git needed)
-pipx install https://github.com/IsNazarii/drawio2vsdx/archive/refs/heads/main.zip   # latest main, no git needed
-pipx install git+https://github.com/IsNazarii/drawio2vsdx
-```
+### Icons: draw.io Desktop (optional, both options)
 
-Without `pipx`, `pip` does the same: on Windows `py -m pip install --user drawio2vsdx-VERSION-py3-none-any.whl` (the command lands in Python's user `Scripts` folder; `py -m drawio2vsdx` works either way).
+Shapes that Visio has no equivalent for (Cisco, AWS and other stencils, images) are drawn by [draw.io Desktop](https://github.com/jgraph/drawio-desktop/releases):
 
-**Icon pictures** need [draw.io Desktop](https://github.com/jgraph/drawio-desktop/releases).
+- If draw.io Desktop is installed, it is found automatically. Otherwise point to it with `--drawio PATH` or the `DRAWIO_PATH` variable.
+- Without draw.io Desktop, these shapes become dashed placeholders, and the tool says so.
+- Drawn icons are cached per user. `--icon-cache DIR` can point to a shared folder, so a machine without draw.io still gets the icons rendered before.
 
-- It is found automatically, or set it with `--drawio PATH` or `DRAWIO_PATH`.
-- Without it, these shapes become dashed placeholders and the report says so.
-- Pictures are cached per user. `--icon-cache DIR` can point to a shared folder, so a machine without draw.io still gets pictures for icons rendered before.
+### What you get
+
+- After each run, the tool prints what it had to simplify. Visio has no filled diamond arrow, for example.
+- `--report report.md` writes the full list to a file.
 
 ## Usage
 
 ```
 drawio2vsdx INPUT... [-o OUTPUT] [options]
-python -m drawio2vsdx INPUT... [-o OUTPUT] [options]      # the same, through Python (py -m … on Windows)
 ```
+
+(`python -m drawio2vsdx …`, or `py -m drawio2vsdx …` on Windows, is the same command; `drawio2vsdx.exe …` with the Windows package.)
 
 For example:
 

@@ -85,3 +85,17 @@ def test_validator_catches_problems(tmp_path):
                 zout.writestr(item, zin.read(item))
     problems = check_vsdx(broken)
     assert any("page1.xml" in p for p in problems)
+
+
+def test_install_links_name_the_current_version():
+    """README and the Windows readme install the release wheel by its URL: keep it current."""
+    from pathlib import Path
+
+    from drawio2vsdx import __version__
+
+    root = Path(__file__).resolve().parent.parent
+    url = f"releases/download/v{__version__}/drawio2vsdx-{__version__}-py3-none-any.whl"
+    for doc in ("README.md", "windows/README.txt"):
+        text = (root / doc).read_text(encoding="utf-8")
+        assert url in text, f"{doc}: update the wheel link to {url}"
+        assert "releases/download/v" not in text.replace(url, ""), f"{doc}: a wheel link with another version"

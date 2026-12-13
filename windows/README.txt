@@ -19,8 +19,8 @@ Command line
   drawio2vsdx.exe --help                            all options
 
 With Python instead of the exe
-  The same tool is a Python package (drawio2vsdx-*.whl in Releases):
-  py -m pip install --user drawio2vsdx-VERSION-py3-none-any.whl
+  The same tool is also a Python package (Python 3.11 or newer):
+  py -m pip install https://github.com/IsNazarii/drawio2vsdx/releases/download/v0.1.0/drawio2vsdx-0.1.0-py3-none-any.whl
   py -m drawio2vsdx "schema 1.drawio"
 
 Icons (shapes without a Visio equivalent, e.g. Cisco stencils) are drawn by draw.io

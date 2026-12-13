@@ -36,7 +36,7 @@
   На Windows `xvfb` не потрібен; на Linux без дисплея — `xvfb-run -a`.
 - **Спільний кеш іконок** (`--icon-cache DIR`): відрендерені іконки (ключ — hash стилю й розміру, §6.4) можна заздалегідь згенерувати на Ubuntu і покласти поруч з інструментом. Тоді на Windows для вже відомих іконок draw.io не потрібен узагалі.
 - Поставка: два варіанти, обидва описати в README:
-  - `pipx install git+https://github.com/<user>/drawio2vsdx` (потрібен Python на ноутбуці);
+  - **Python-пакет** (потрібен Python 3.11+ на ноутбуці): wheel і sdist збираються в CI і викладаються в Releases поруч з `.exe`; встановлення `pipx install <wheel>` / `pip install <wheel>` або `pipx install git+https://github.com/<user>/drawio2vsdx` (чи архів гілки — без git). Команда `drawio2vsdx` і рівнозначно `python -m drawio2vsdx`. CI ставить зібраний wheel у чисте оточення (Windows і Ubuntu) і конвертує ним фікстури;
   - **один `drawio2vsdx.exe`** через PyInstaller. Збирається **лише на Windows** (PyInstaller не збирає крос-платформно), тобто в GitHub Actions на `windows-latest`, і викладається в Releases.
 - Зручність (етап 5): `.bat`-обгортка і пункт «Надіслати → drawio2vsdx» у контекстному меню Провідника (скрипт встановлення додає ярлик у `shell:sendto`). Перетягнув `.drawio` — отримав `.vsdx` поруч.
 

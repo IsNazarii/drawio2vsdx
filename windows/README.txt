@@ -18,6 +18,11 @@ Command line
   drawio2vsdx.exe folder -r -o out --report out\report.md
   drawio2vsdx.exe --help                            all options
 
+With Python instead of the exe
+  The same tool is a Python package (drawio2vsdx-*.whl in Releases):
+  py -m pip install --user drawio2vsdx-VERSION-py3-none-any.whl
+  py -m drawio2vsdx "schema 1.drawio"
+
 Icons (shapes without a Visio equivalent, e.g. Cisco stencils) are drawn by draw.io
 Desktop when it is installed (found automatically, or --drawio PATH). Without it they
 become dashed placeholders; the report lists every simplification.

@@ -101,10 +101,61 @@ jobs:
           name: drawio2vsdx-windows
           path: pkg/drawio2vsdx-windows.zip
 
+  python-package:
+    # the Python way of installing: wheel + sdist, installed into a clean environment
+    # (not the checkout) and run both as `drawio2vsdx` and `python -m drawio2vsdx`
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.13"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Install the wheel into a clean venv and convert (Cyrillic path with spaces)
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "пайтон/схема 1"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Copy-Item tests/fixtures/features/data.drawio (Join-Path $work "мережа.drawio")
+          Copy-Item tests/fixtures/features/edges-routes.drawio (Join-Path $work "лінії.drawio")
+          $venv = Join-Path $env:RUNNER_TEMP "venv"
+          python -m venv $venv
+          $bin = if ($IsWindows) { Join-Path $venv "Scripts" } else { Join-Path $venv "bin" }
+          $py = Join-Path $bin "python"
+          & $py -m pip install --quiet (Get-ChildItem dist -Filter *.whl).FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Push-Location $env:RUNNER_TEMP  # not the checkout: the installed package must be used
+          & (Join-Path $bin "drawio2vsdx") --version
+          & (Join-Path $bin "drawio2vsdx") -v (Join-Path $work "мережа.drawio")
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $py -m drawio2vsdx -v (Join-Path $work "лінії.drawio") -o (Join-Path $work "out")
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $py -c "import drawio2vsdx, pathlib; p = pathlib.Path(drawio2vsdx.__file__); assert 'site-packages' in p.parts, p"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $py -m drawio2vsdx.validate (Join-Path $work "мережа.vsdx") (Join-Path $work "out/лінії.vsdx")
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: drawio2vsdx-python
+          path: dist/*
+
   release:
-    # a pushed tag v* publishes the Windows package as a GitHub Release
+    # a pushed tag v* publishes the Windows package and the Python wheel/sdist as a GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ubuntu, windows]
+    needs: [ubuntu, windows, python-package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -112,7 +163,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: drawio2vsdx-windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: drawio2vsdx-python
+          path: python
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" drawio2vsdx-windows.zip -R "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" drawio2vsdx-windows.zip python/*.whl python/*.tar.gz -R "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes

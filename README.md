@@ -29,6 +29,8 @@ Everything that is not converted exactly is listed in the report (`--report`), w
 
 ## Install
 
+Two equivalent ways: a Windows package that needs nothing else, or the Python package (any OS). Both give the same `drawio2vsdx` command.
+
 **Windows, no Python:**
 
 1. Download `drawio2vsdx-windows.zip` from [Releases](https://github.com/IsNazarii/drawio2vsdx/releases).
@@ -37,11 +39,15 @@ Everything that is not converted exactly is listed in the report (`--report`), w
 
 To convert, right click `.drawio` files or a folder → **Send to → drawio2vsdx (Visio)**. The `.vsdx` files appear next to them. Run `install-sendto.cmd -Uninstall` to remove the menu entry.
 
-**With Python 3.11+** (Windows, Linux, macOS):
+**With Python 3.11+** (Windows, Linux, macOS). Any of these installs the `drawio2vsdx` command; dependencies (`lxml`, `Pillow`) come as ready wheels, nothing is compiled.
 
 ```
+pipx install drawio2vsdx-VERSION-py3-none-any.whl   # wheel from Releases (no git needed)
+pipx install https://github.com/IsNazarii/drawio2vsdx/archive/refs/heads/main.zip   # latest main, no git needed
 pipx install git+https://github.com/IsNazarii/drawio2vsdx
 ```
+
+Without `pipx`, `pip` does the same: on Windows `py -m pip install --user drawio2vsdx-VERSION-py3-none-any.whl` (the command lands in Python's user `Scripts` folder; `py -m drawio2vsdx` works either way).
 
 **Icon pictures** need [draw.io Desktop](https://github.com/jgraph/drawio-desktop/releases).
 
@@ -53,6 +59,15 @@ pipx install git+https://github.com/IsNazarii/drawio2vsdx
 
 ```
 drawio2vsdx INPUT... [-o OUTPUT] [options]
+python -m drawio2vsdx INPUT... [-o OUTPUT] [options]      # the same, through Python (py -m … on Windows)
+```
+
+For example:
+
+```
+drawio2vsdx "schema 1.drawio"                          # -> "schema 1.vsdx" next to it
+drawio2vsdx diagrams -r -o out --report out/report.md  # a whole folder tree, with a report
+drawio2vsdx topology.drawio --icons vector             # icons as editable Visio shapes
 ```
 
 | option | meaning |

@@ -24,5 +24,8 @@ With Python instead of the exe
   py -m drawio2vsdx "schema 1.drawio"
 
 Icons (shapes without a Visio equivalent, e.g. Cisco stencils) are drawn by draw.io
-Desktop when it is installed (found automatically, or --drawio PATH). Without it they
+Desktop when it is installed (found automatically, or --drawio PATH), and become
+editable Visio shapes (--icons image: pictures instead). Without draw.io Desktop they
 become dashed placeholders; the report lists every simplification.
+
+Full documentation: https://github.com/IsNazarii/drawio2vsdx#readme

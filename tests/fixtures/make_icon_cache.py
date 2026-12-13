@@ -34,7 +34,7 @@ def main() -> int:
     for src in sorted((HERE / "features").glob("*.drawio")):
         report = Report()
         doc = parse_file(src)
-        icons = collect_icons(doc, WriteOptions(drawio=exe, icon_cache=CACHE), report)
+        icons = collect_icons(doc, WriteOptions(drawio=exe, icon_cache=CACHE, icons="image"), report)
         vectors = collect_icons(doc, WriteOptions(drawio=exe, icon_cache=CACHE, icons="vector"), report)
         if icons:
             print(f"{src.name}: {len(icons)} pictures, {len(vectors)} for --icons vector")

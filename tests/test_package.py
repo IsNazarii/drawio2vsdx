@@ -88,14 +88,44 @@ def test_validator_catches_problems(tmp_path):
 
 
 def test_install_links_name_the_current_version():
-    """README and the Windows readme install the release wheel by its URL: keep it current."""
+    """The docs install the release wheel by its URL: keep it current."""
     from pathlib import Path
 
     from drawio2vsdx import __version__
 
     root = Path(__file__).resolve().parent.parent
     url = f"releases/download/v{__version__}/drawio2vsdx-{__version__}-py3-none-any.whl"
-    for doc in ("README.md", "windows/README.txt"):
+    for doc in ("README.md", "windows/README.txt", "docs/python-api.md"):
         text = (root / doc).read_text(encoding="utf-8")
         assert url in text, f"{doc}: update the wheel link to {url}"
         assert "releases/download/v" not in text.replace(url, ""), f"{doc}: a wheel link with another version"
+
+
+def test_docs_links_resolve():
+    """Relative links between the Markdown docs point to files and headings that exist."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+
+    def slug(heading: str) -> str:  # GitHub's anchor for a heading
+        return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+    def anchors(md: Path) -> set[str]:
+        text = re.sub(r"```.*?```", "", md.read_text(encoding="utf-8"), flags=re.DOTALL)
+        return {slug(h) for h in re.findall(r"^#+ (.+)$", text, flags=re.MULTILINE)}
+
+    docs = [root / "README.md", root / "CHANGELOG.md", *sorted((root / "docs").glob("*.md"))]
+    bad = []
+    for md in docs:
+        text = re.sub(r"```.*?```", "", md.read_text(encoding="utf-8"), flags=re.DOTALL)
+        for target in re.findall(r"\]\(([^)\s]+)\)", text):
+            if re.match(r"[a-z]+:", target):
+                continue
+            path, _, anchor = target.partition("#")
+            dest = (md.parent / path).resolve() if path else md
+            if not dest.exists():
+                bad.append(f"{md.name}: {target} (no such file)")
+            elif anchor and dest.suffix == ".md" and anchor not in anchors(dest):
+                bad.append(f"{md.name}: {target} (no such heading)")
+    assert not bad, "\n".join(bad)

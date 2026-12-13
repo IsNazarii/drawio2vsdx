@@ -27,6 +27,8 @@ NS = {"v": "http://schemas.microsoft.com/office/visio/2012/main", "r": "http://s
 
 
 def _convert(tmp_path, name="icons.drawio", **opts):
+    """Stage 4: icons as pictures (--icons image); vector icons are tests/test_vector.py."""
+    opts.setdefault("icons", "image")
     out = tmp_path / "out.vsdx"
     report = convert(FEATURES / name, out, ConvertOptions(write=WriteOptions(**opts)), Report())
     zf = zipfile.ZipFile(out)

@@ -15,6 +15,7 @@ The label is not part of the picture: the Visio shape keeps it as editable text.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import logging
@@ -24,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
@@ -156,6 +158,20 @@ def default_cache_dir() -> Path:
     return base / "drawio2vsdx" / "icons"
 
 
+def _cache_put(path: Path, data: bytes) -> None:
+    """Write a cache entry atomically: other processes sharing the cache folder never read
+    a half-written file. A cache that cannot be written is not an error."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except OSError as exc:
+        log.debug("icon cache not writable: %s", exc)
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+
+
 class RenderError(Exception):
     pass
 
@@ -187,11 +203,7 @@ class IconRenderer:
             for k, icon in self._render_batch(todo).items():
                 out[k] = icon
                 if self.cache_dir is not None:
-                    try:
-                        self.cache_dir.mkdir(parents=True, exist_ok=True)
-                        (self.cache_dir / f"{k}.png").write_bytes(icon.data)
-                    except OSError as exc:
-                        log.debug("icon cache not writable: %s", exc)
+                    _cache_put(self.cache_dir / f"{k}.png", icon.data)
         return out
 
     def _cached(self, k: str, r: IconRequest) -> Icon | None:
@@ -233,11 +245,7 @@ class IconRenderer:
             for k, frag in self._render_svg(todo).items():
                 frags[k] = frag
                 if self.cache_dir is not None:
-                    try:
-                        self.cache_dir.mkdir(parents=True, exist_ok=True)
-                        (self.cache_dir / f"{k}.svg").write_text(frag, encoding="utf-8")
-                    except OSError as exc:
-                        log.debug("icon cache not writable: %s", exc)
+                    _cache_put(self.cache_dir / f"{k}.svg", frag.encode("utf-8"))
         sizes = {r.key(1, "svg"): r for r in requests}
         for k, frag in frags.items():
             r = sizes[k]

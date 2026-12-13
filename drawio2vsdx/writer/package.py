@@ -15,6 +15,7 @@ import zipfile
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
+from typing import BinaryIO
 
 from lxml import etree
 
@@ -37,7 +38,7 @@ class WriteOptions:
     use_page_size: bool = False
     template: Path | None = None
     reroute: str = "never"  # never | asneeded | freely (Visio ConFixedCode)
-    icons: str = "image"  # image | vector | placeholder: shapes without native geometry (stages 4, 6)
+    icons: str = "vector"  # vector | image | placeholder: shapes without native geometry (stages 4, 6; D-057)
     drawio: Path | None = None  # draw.io Desktop for icon pictures (None: look it up)
     icon_cache: Path | None = None  # None: user cache folder
     use_icon_cache: bool = True
@@ -91,7 +92,7 @@ def _template_page_sheet(t: _Template, pages_part: str) -> etree._Element | None
 
 def write_vsdx(
     doc: Document,
-    out: Path | io.BytesIO,
+    out: str | Path | BinaryIO,
     options: WriteOptions | None = None,
     report: Report | None = None,
     shape_ids: list[dict[str, int]] | None = None,
@@ -168,7 +169,7 @@ def write_vsdx(
         for name in order:
             zf.writestr(name, parts[name])
     data = buf.getvalue()
-    if isinstance(out, io.BytesIO):
+    if hasattr(out, "write"):
         out.write(data)
     else:
         Path(out).write_bytes(data)

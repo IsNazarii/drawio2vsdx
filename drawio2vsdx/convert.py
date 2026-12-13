@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import io
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import BinaryIO
 
 from .ir import Document
 from .reader.parse import parse_file
@@ -51,7 +51,24 @@ def select_pages(doc: Document, spec: str) -> Document:
     return Document(pages=[doc.pages[i] for i in chosen], source_path=doc.source_path)
 
 
-def convert(src: Path, dst: Path | io.BytesIO, options: ConvertOptions | None = None, report: Report | None = None) -> Report:
+def convert(
+    src: str | Path,
+    dst: str | Path | BinaryIO,
+    options: ConvertOptions | None = None,
+    report: Report | None = None,
+) -> Report:
+    """Convert the draw.io file ``src`` into a ``.vsdx`` written to ``dst``.
+
+    ``dst`` is a path or a binary file object (``io.BytesIO``, an open file ...); the
+    package is built in memory and written in one go, so a failed conversion leaves no
+    partial file. Everything simplified or lost is added to ``report`` (a new one if not
+    given), which is returned.
+
+    Raises :class:`~drawio2vsdx.reader.decode.DecodeError` for unreadable input,
+    :class:`ConversionError` for a bad ``options.pages``, ``OSError`` if ``dst`` cannot
+    be written. Missing draw.io Desktop is not an error: those shapes become placeholders
+    and the report says so.
+    """
     options = options or ConvertOptions()
     report = report if report is not None else Report()
     doc = select_pages(parse_file(src), options.pages)

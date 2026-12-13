@@ -2,30 +2,21 @@
 
 Convert [draw.io](https://www.drawio.com/) diagrams to Microsoft Visio `.vsdx` files that open in Visio without repair prompts and stay editable: shapes move, lines stay glued and follow them, text is editable.
 
-**What is converted**
+- **Looks the same.** Shapes, styles, labels and the exact route of every line are taken from draw.io's own drawing code.
+- **Works like a Visio drawing.** Lines are real Visio connectors glued to their shapes. Groups, containers and tables are Visio groups. Layers stay layers.
+- **Icons included.** Cisco, AWS and other stencils become editable Visio shapes, drawn by draw.io Desktop if it is installed.
+- **Keeps the data.** Shape Data, hyperlinks, tooltips and placeholders are converted.
+- **Says what it changed.** Everything that could not be converted exactly is listed in a report.
 
-- **Pages** with their names; the page background colour becomes a Visio background page.
-- **Basic shapes** as native Visio geometry: rectangle, rounded, ellipse, rhombus, triangle, hexagon, parallelogram, trapezoid, step, card, note, process, document, cylinder, cloud, internal storage, double ellipse, line, text, partial rectangle.
-- **Style**: fill, outline, dashes, opacity, shadow, gradients (approximated).
-- **Labels**, including HTML formatting (bold/italic/underline/strike, colour, size, font, alignment, lists), outside labels and vertical text.
-- **Transforms**: rotation, flips and `direction`.
-- **Connectors**:
-  - the exact route draw.io draws, for every edge style, with waypoints and exit/entry points;
-  - glued to shapes, so they follow when a shape is moved;
-  - arrows (checked against Visio's own), and labels that move with the line.
-  - `--reroute` sets how Visio may reroute them later.
-- **Structure**:
-  - groups, containers, swimlanes and tables become real Visio groups;
-  - draw.io layers become Visio layers, keeping hidden and locked;
-  - collapsed containers are written expanded.
-- **Shapes without a Visio equivalent** (Cisco/AWS/… stencils, images) are embedded as pictures:
-  - draw.io Desktop draws them, all in one run, and they are cached;
-  - the label stays editable text, and lines glue to them as to any shape;
-  - `data:` images are embedded as they are.
-  - With `--icons vector` they become editable Visio shapes instead: a group with one shape per colour/element of draw.io's drawing, recolourable and sharp at any zoom. Drawings with images or text stay pictures.
-- **Shape Data**: `Edit Data` attributes go to Visio Shape Data on shapes, connectors, groups and pages. Hyperlinks (web or other pages) and tooltips (Visio screen tips) are converted too. Placeholders (`%name%`) are resolved.
+Use it from the command line, from the Windows right-click menu, or as a Python library.
 
-Everything that is not converted exactly is listed in the report (`--report`), with a summary.
+| documentation | for |
+|---|---|
+| [User guide](docs/user-guide.md) | using the tool: options, icons, what is converted and how, the report, troubleshooting |
+| [Python API](docs/python-api.md) | using it from Python code or a service, including on a Linux server |
+| [How it works](docs/how-it-works.md) | the design and the code, for whoever changes it |
+| [Development](docs/development.md) | setup, tests, checks in Visio, releases |
+| [Changelog](CHANGELOG.md) | what changed in each version |
 
 ## Install
 
@@ -91,12 +82,9 @@ Shapes that Visio has no equivalent for (Cisco, AWS and other stencils, images) 
 
 - If draw.io Desktop is installed, it is found automatically. Otherwise point to it with `--drawio PATH` or the `DRAWIO_PATH` variable.
 - Without draw.io Desktop, these shapes become dashed placeholders, and the tool says so.
-- Drawn icons are cached per user. `--icon-cache DIR` can point to a shared folder, so a machine without draw.io still gets the icons rendered before.
+- Drawn icons are cached, so the same icons are drawn only once.
 
-### What you get
-
-- After each run, the tool prints what it had to simplify. Visio has no filled diamond arrow, for example.
-- `--report report.md` writes the full list to a file.
+More in the [user guide](docs/user-guide.md#icons-and-stencils).
 
 ## Usage
 
@@ -106,69 +94,24 @@ drawio2vsdx INPUT... [-o OUTPUT] [options]
 
 (`python -m drawio2vsdx …`, or `py -m drawio2vsdx …` on Windows, is the same command; `drawio2vsdx.exe …` with the Windows package.)
 
-For example:
-
 ```
 drawio2vsdx "schema 1.drawio"                          # -> "schema 1.vsdx" next to it
 drawio2vsdx diagrams -r -o out --report out/report.md  # a whole folder tree, with a report
-drawio2vsdx topology.drawio --icons vector             # icons as editable Visio shapes
+drawio2vsdx topology.drawio --pages 2-3                # only pages 2 and 3
+drawio2vsdx topology.drawio --icons image              # icons as pictures instead of Visio shapes
 ```
 
-| option | meaning |
-|---|---|
-| `INPUT...` | `.drawio`, `.xml`, `.drawio.svg`, `.drawio.png` (with embedded diagram) files or folders |
-| `-o, --output` | `.vsdx` file, or output folder for several inputs (default: next to each input) |
-| `-r, --recursive` | process folders recursively |
-| `--pages` | `all` (default), `1,3`, `2-4`, or page names |
-| `--scale` | pixels per inch (default 101.6, same as draw.io's VSDX importer) |
-| `--page-size` | use draw.io page size instead of content bounds |
-| `--reroute never\|asneeded\|freely` | how Visio may reroute connectors later (default `never`: keep the draw.io route) |
-| `--icons image\|vector\|placeholder` | shapes without a Visio equivalent: picture drawn by draw.io (default), editable Visio shapes from draw.io's drawing, or dashed placeholder |
-| `--drawio PATH` | draw.io Desktop executable |
-| `--icon-cache DIR` / `--no-icon-cache` | where icon pictures are cached / always render again |
-| `--dpi N` | icon picture resolution (default 288) |
-| `--fetch-images` | let draw.io download `http(s)` images (default: placeholder, reported) |
-| `--template` | blank `.vsdx` saved by Visio to use as package template |
-| `--report` | write a `.json` or `.md` report of everything simplified or lost |
-| `--strict` | fail instead of warning on unsupported elements |
-| `--strict-warnings` | exit code 2 if anything was simplified |
-| `-v` / `-q` | every report entry / errors only |
+After each file, the tool prints what it had to simplify (Visio has no filled diamond arrowhead, for example). `--report FILE.md` writes the full list. All options are in the [user guide](docs/user-guide.md#command-reference).
 
-Exit codes: `0` success, `1` error, `2` success with warnings (only with `--strict-warnings`).
+From Python:
 
-Check a produced file's package structure: `python -m drawio2vsdx.validate out.vsdx`.
+```python
+from drawio2vsdx import convert
 
-## Development
-
-```
-python -m venv .venv && .venv/bin/pip install -e ".[dev]"
-pytest
+report = convert("network.drawio", "network.vsdx")
 ```
 
-Render tests need draw.io Desktop and LibreOffice; without them they are skipped.
-
-On Ubuntu without root:
-
-```
-scripts/setup-dev-tools.sh          # draw.io (current + v26.0.16 oracle) and LibreOffice into ~/tools
-pytest -m render -rs
-python scripts/make_oracle.py       # draw.io v26.0.16 VSDX export of the fixtures -> tests/oracle/
-```
-
-- **Fixtures:**
-  - synthetic fixtures are generated by `python tests/fixtures/make_fixtures.py`;
-  - their icon pictures (`tests/fixtures/icon-cache/`) by `python tests/fixtures/make_icon_cache.py`;
-  - private real topologies go into `tests/fixtures/real/` (git-ignored) and are picked up by the tests automatically.
-- **Checks in Microsoft Visio**, on a Windows machine reachable over SSH (see `tests/visio/`, D-036 in [docs/DECISIONS.md](docs/DECISIONS.md)):
-  - every fixture is opened in Visio (no repair), compared with draw.io's rendering, and saved by Visio;
-  - shapes are dragged to check that lines follow, text is measured, and Shape Data, links and screen tips are read back;
-  - commands:
-    ```
-    VISIO_SSH=user@host:port python tests/visio/run.py        # HTML report in out/visio-check/
-    VISIO_SSH=user@host:port pytest -m visio
-    ```
-
-Design notes and verified facts: [docs/DECISIONS.md](docs/DECISIONS.md).
+See [Python API](docs/python-api.md).
 
 ## License notice
 

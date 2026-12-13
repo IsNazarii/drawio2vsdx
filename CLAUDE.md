@@ -15,7 +15,7 @@ Converter from draw.io (`.drawio`) to Visio (`.vsdx`). Python package + CLI, Win
 
 ## Status (keep this section up to date when finishing a work session)
 
-As of 2026-12-13 (autonomous night run; commits are local, **not pushed** — ask before pushing):
+As of 2026-12-13 (pushed `df572a4` to `main` with the user's OK; CI green incl. the Windows exe build — ask before each later push):
 
 - **All stages 0–6 implemented.** Stages 0–1 manually accepted (D-022a). Stages 2–6 are checked automatically in desktop Visio (D-036) and are **awaiting the user's manual check**: `out/manual-check/ПЕРЕВІРКА.md` (checklist, Ukrainian) + `.vsdx` files there; Visio-vs-draw.io report `out/visio-check/index.html` (`-vector` for `--icons vector`). `out/` is git-ignored: regenerate with the CLI / `tests/visio/run.py`.
   - Stage 2 edges (D-028…D-035, D-037 arrows verified in Visio).
@@ -25,7 +25,7 @@ As of 2026-12-13 (autonomous night run; commits are local, **not pushed** — as
   - Stage 6 `--icons vector` from draw.io's SVG export (D-047).
 - **Automated Visio checks:** `VISIO_SSH=PC@localhost:2222 pytest -m visio` (or `tests/visio/run.py`) — the user's Win10 VM in GNOME Boxes, Visio 2024 COM via a scheduled task (memory: windows-vm). All 167 Visio tests pass; full suite ≈ 394 tests.
 - The user has **desktop Visio (licensed)**, no Visio web. Template = their Visio-saved blank (D-025, `scripts/install_template.py` strips personal metadata — never commit their name). Real topology: `tests/fixtures/real/ring-censored.drawio` (git-ignored, private). `tests/fixtures/features/house-style.drawio` is a synthetic topology in their house style (committable).
-- **Waiting on the user:** manual check above; approval to push (CI then builds `drawio2vsdx-windows.zip`; tag `v*` publishes a release); reference files from brief §8 and more real topologies → `tests/fixtures/real/`; whether `--icons vector` should become the default.
+- **Waiting on the user:** manual check above (copies on the VM Desktop: `drawio2vsdx-check`); whether to tag a release (`v*`); reference files from brief §8 and more real topologies → `tests/fixtures/real/`; whether `--icons vector` should become the default.
 - **Visio re-check 2026-12-13 (after the VM incident, D-049):** all 167 Visio tests pass; template corpus (D-048) 155/155 OK in Visio after D-052 (exact font metrics for non-wrapping labels; `writer/fontmetrics.py` from Windows TTFs via `scripts/make_fontmetrics.py`). Corpus run: `tests/visio/run.py <templates dir> --drag-limit 15 -o out/visio-templates` under `systemd-run --user --scope -p MemoryMax=3G` (templates extracted from draw.io's `app.asar`, kept only in a scratchpad). The VM may be started by me when needed: `virsh --connect qemu:///session start win10`.
 - **Not verified:** the exe and Send To on the user's real Windows laptop; draw.io Desktop discovery on Windows (no draw.io on the VM — installing software there needs the user's OK).
 - Dev machine notes: Fedora (not Ubuntu); draw.io AppImages extracted in `~/tools` (current + 26.0.16) — set `DRAWIO_PATH=~/tools/drawio-current/squashfs-root/drawio` for CLI runs; system LibreOffice; `uv` venv in `.venv`; lint with `uvx ruff check`. Route checks: draw.io's SVG export carries `data-cell-id` per cell.

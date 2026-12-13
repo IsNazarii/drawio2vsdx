@@ -24,7 +24,9 @@ SSIM_THRESHOLDS: dict[str, tuple[float, float]] = {
     "primitives.drawio": (0.87, 0.93),
     "styles.drawio": (0.70, 0.92),
     "text.drawio": (0.87, 0.75),
-    "transform.drawio": (0.90, 0.60),
+    # LibreOffice sets top-aligned text lower than Visio: with draw.io's top spacing (D-053)
+    # the labels below shapes match in Visio but sit low in LibreOffice. Measured 0.866 / 0.675.
+    "transform.drawio": (0.83, 0.60),
     "one-page.drawio": (0.70, 0.95),
     "group.drawio": (0.85, 0.95),
     # LibreOffice draws Visio arrowheads larger than draw.io's markers

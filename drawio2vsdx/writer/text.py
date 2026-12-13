@@ -140,6 +140,18 @@ def spacing(style: dict[str, str]) -> tuple[float, float, float, float]:
     )
 
 
+def base_spacing_top(style: dict[str, str]) -> float:
+    """px draw.io adds above a top-aligned vertex label: ``mxText.baseSpacingTop = 5``
+    (Graph.js, "label positions of mxGraph 1.x"), used by ``getSpacing`` unless overflow
+    fill/width/block (without ``blockSpacing=1``) lays the label out itself, or
+    ``blockSpacing=1``. (``baseSpacingBottom = 1`` is left out: measured in Visio,
+    bottom-aligned text already sits that much higher than in the browser.)"""
+    overflow = style.get("overflow")
+    if overflow in ("fill", "width", "block") or style.get("blockSpacing") == "1":
+        return 0.0
+    return 5.0 if style.get("verticalAlign", "middle") == "top" else 0.0
+
+
 def write_text_sections(shape: etree._Element, paragraphs: list[TextParagraph], style: dict[str, str], scale: float) -> etree._Element:
     """Append Character and Paragraph sections to ``shape``; return the ``<Text>`` element
     (the caller appends it after all sections, as the schema requires)."""
@@ -271,7 +283,8 @@ def text_block(
         bw = lw
     horizontal = style.get("horizontal", "1") not in ("0", "false")
     if horizontal:
-        margins = tuple(a + b for a, b in zip(spacing(style), shape_margins))
+        base = (0.0, base_spacing_top(style), 0.0, 0.0)
+        margins = tuple(a + b + c for a, b, c in zip(spacing(style), shape_margins, base))
     else:
         # Visio applies margins in the rotated block's own frame: shrink the box to the
         # label area instead (e.g. the title column of a vertical swimlane).

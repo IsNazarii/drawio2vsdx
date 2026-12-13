@@ -83,6 +83,7 @@ class _LabelParser(HTMLParser):
         self.stack: list[tuple[str, _Fmt]] = [("", _Fmt())]
         self.paragraphs: list[TextParagraph] = [TextParagraph()]
         self.space_pending = False  # collapsed whitespace waiting for the next word
+        self.space_fmt: _Fmt | None = None
         self.row_cells = 0  # <td>/<th> seen in the current table row (tab separated)
         self.cell_br = False  # <br> inside a table cell: a break only if more text follows
 
@@ -102,10 +103,10 @@ class _LabelParser(HTMLParser):
             self.para.align = self.fmt.align
         self.space_pending = False
 
-    def _emit(self, text: str) -> None:
+    def _emit(self, text: str, fmt: _Fmt | None = None) -> None:
         if not text:
             return
-        f = self.fmt
+        f = fmt or self.fmt
         run = TextRun(text, f.bold, f.italic, f.underline, f.strike, f.color, f.size, f.font, f.position)
         runs = self.para.runs
         if runs and replace(runs[-1], text="") == replace(run, text=""):
@@ -160,6 +161,9 @@ class _LabelParser(HTMLParser):
                 f.size = _FONT_SIZE_ATTR[max(1, min(7, n))]
         elif tag in ("ul", "ol"):
             f.list_kind, f.list_index = tag, 0
+        elif tag == "a" and "href" in a:
+            # draw.io has no CSS of its own for links: the browser's blue, underlined
+            f.color, f.underline = "#0000EE", True
         if a.get("align"):
             f.align = a["align"].lower()
         css = _css(a.get("style", ""))
@@ -237,11 +241,12 @@ class _LabelParser(HTMLParser):
                 self.cell_br = False
                 self._new_paragraph(force=True)
             for j, word in enumerate(words):
-                if j:
-                    self.space_pending = True
+                if j and not self.space_pending:
+                    # a browser draws the collapsed space in the format of the text it is in
+                    self.space_pending, self.space_fmt = True, self.fmt
                 if word:
                     if self.space_pending and self.para.runs:
-                        word = " " + word
+                        self._emit(" ", self.space_fmt)
                     self.space_pending = False
                     self._emit(word)
 

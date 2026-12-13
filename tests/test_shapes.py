@@ -330,3 +330,28 @@ def test_text_width_fonts_and_scripts():
     assert text_em("Ж", "Arial") > text_em("ж", "Arial") > 0.6
     assert text_em("é") == text_em("e")  # accented letter: its base letter
     assert text_em("abc", "No Such Font") > text_em("abc", "Arial")  # unknown font: wider
+
+
+def test_link_in_label_blue_underlined_space_outside():
+    (p,) = parse_label('see <a href="https://example.org">wiki</a>', {"html": "1"})
+    assert [(r.text, r.color, r.underline) for r in p.runs] == [("see ", None, None), ("wiki", "#0000EE", True)]
+    (p,) = parse_label('<a href="x" style="color:#ff0000;text-decoration:none">r</a>', {"html": "1"})
+    assert (p.runs[0].color, p.runs[0].underline) == ("#FF0000", False)
+
+
+@pytest.mark.parametrize(
+    ("style", "top"),
+    [
+        ({"verticalAlign": "top"}, 2 + 5),  # spacing 2 + draw.io's baseSpacingTop 5
+        ({"verticalAlign": "top", "spacingTop": "6"}, 2 + 6 + 5),
+        ({"verticalAlign": "middle"}, 2),
+        ({"verticalAlign": "bottom"}, 2),
+        ({"verticalAlign": "top", "overflow": "fill"}, 2),
+        ({"verticalAlign": "top", "blockSpacing": "1"}, 2),
+    ],
+)
+def test_top_aligned_label_base_spacing(style, top):
+    from drawio2vsdx.writer.text import text_block
+
+    tb = text_block(style, [], 100, 40)
+    assert tb.margins[1] == top

@@ -111,6 +111,8 @@ class _Writer:
         if not c.visible:
             self.note(Level.INFO, "hidden", "hidden cell skipped", c.id)
             return
+        for msg in c.notes:
+            self.note(Level.APPROX, "placeholder", msg, c.id)
         if c.kind == CellKind.EDGE:
             # written after all vertices (glue needs their IDs), on the page itself; the slot
             # keeps the z-order (after the outermost group that holds the edge)

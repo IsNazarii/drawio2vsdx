@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as _dt
 import math
 import re
 import unicodedata
@@ -9,6 +10,8 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from ..fields import FIELD_RE, FIELD_START, field_format, sample
+from ..fields import expand as expand_fields
 from ..ir import TextParagraph
 from ..reader.style import DEFAULT_FONT_COLOR, DEFAULT_SPACING, LINE_HEIGHT, get_float, parse_color
 from .fontmetrics import CHARSET, WIDTHS
@@ -123,7 +126,7 @@ def estimate_size(paragraphs: list[TextParagraph], base: CharFormat) -> tuple[fl
     width, height = 0.0, 0.0
     for runs in run_formats(paragraphs, base):
         last = runs[-1][1] if runs else base
-        lw = sum(text_em(t, f.font, f.bold) * f.size_px for t, f in runs) + char_em(" ", last.font, last.bold) * last.size_px
+        lw = sum(text_em(expand_fields(t), f.font, f.bold) * f.size_px for t, f in runs) + char_em(" ", last.font, last.bold) * last.size_px
         lh = max((f.size_px for _, f in runs), default=base.size_px) * LINE_HEIGHT
         width, height = max(width, lw), height + lh
     return width, height
@@ -181,6 +184,7 @@ def write_text_sections(shape: etree._Element, paragraphs: list[TextParagraph], 
 
     text = etree.Element(v("Text"))
     last_c, last_p = None, None
+    fields: list[str] = []  # field specs (drawio2vsdx.fields), in <fld IX> order
     tail: etree._Element | None = None
 
     def add(s: str) -> None:
@@ -213,7 +217,17 @@ def write_text_sections(shape: etree._Element, paragraphs: list[TextParagraph], 
             if cix != last_c:
                 marker("cp", cix)
                 last_c = cix
-            add(s)
+            if FIELD_START in s:
+                pos = 0
+                for m in FIELD_RE.finditer(s):
+                    add(s[pos : m.start()])
+                    marker("fld", len(fields))
+                    tail.text = sample(m.group(1))
+                    fields.append(m.group(1))
+                    pos = m.end()
+                add(s[pos:])
+            else:
+                add(s)
         if i < len(paragraphs) - 1:
             add("\n")
 
@@ -242,6 +256,20 @@ def write_text_sections(shape: etree._Element, paragraphs: list[TextParagraph], 
         cell(row, "SpAfter", 0)
         cell(row, "HorzAlign", align)
         cell(row, "Bullet", 1 if bullet else 0)
+    if fields:
+        # as Visio writes Insert > Field > Date/Time (reference: tests/visio/refs/fields.ps1)
+        now = _dt.datetime.now().replace(microsecond=0).isoformat()
+        sec = etree.SubElement(shape, v("Section"), N="Field")
+        for ix, spec in enumerate(fields):
+            fmt_value, fmt_formula = field_format(spec)
+            row = etree.SubElement(sec, v("Row"), IX=str(ix))
+            etree.SubElement(row, v("Cell"), N="Value", V=now, U="DATE", F="NOW()")
+            fmt = etree.SubElement(row, v("Cell"), N="Format", V=fmt_value, U="STR")
+            if fmt_formula:
+                fmt.set("F", fmt_formula)
+            ui_fmt = fmt_formula[13:-1] if fmt_formula else "0"
+            for name, val in (("Type", "0"), ("UICat", "0"), ("UICod", "255"), ("UIFmt", ui_fmt), ("Calendar", "0"), ("ObjectKind", "0")):
+                etree.SubElement(row, v("Cell"), N=name, V=val)
     return text
 
 

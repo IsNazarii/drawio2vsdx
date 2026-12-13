@@ -68,6 +68,8 @@ function Shape-Info($s) {
         id = $s.ID; name = $s.NameU; type = $s.Type; oned = [bool]$s.OneD
         text = $s.Text
     }
+    # text as shown: fields (dates) expanded; Shape.Text has U+FFFC in their place
+    if ($s.Text.Contains([string][char]0xFFFC)) { $info.shown = $s.Characters.Text }
     foreach ($n in 'PinX', 'PinY', 'Width', 'Height', 'Angle', 'TxtPinX', 'TxtPinY', 'TxtWidth', 'TxtHeight', 'ConFixedCode', 'ShapeRouteStyle', 'BeginArrow', 'EndArrow', 'BeginArrowSize', 'EndArrowSize', 'LinePattern', 'Rounding') {
         $c = Cell $s $n
         if ($c -ne $null) { $info[$n] = $c }

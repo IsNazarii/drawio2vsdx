@@ -12,6 +12,8 @@ from pathlib import Path
 
 from lxml import etree
 
+from ..fields import expand as expand_fields
+from ..fields import field_marker
 from ..ir import Cell, CellKind, Document, Layer, Page, Point, Rect
 from .decode import RawDiagram, load_diagrams
 from .label import parse_label
@@ -253,7 +255,9 @@ def apply_placeholders(doc: Document) -> None:
     """Resolve ``%name%`` in labels and tooltips of cells with ``placeholders="1"``, as
     draw.io's ``Graph.replacePlaceholders`` does: the cell's own data, then its ancestors'
     (containers, layer, page data), then the global variables (page, pagenumber, pagecount,
-    filename). Dates and times stay as they are (draw.io shows the viewing time).
+    filename). ``%date%``, ``%time%``, ``%timestamp%`` and ``%date{mask}%`` become Visio
+    date fields in labels (draw.io shows the viewing time; so does the field) and the
+    conversion time in tooltips.
     A ``placeholder`` attribute makes the label the value of that attribute."""
     filename = Path(doc.source_path).name if doc.source_path else ""
     for index, page in enumerate(doc.pages, 1):
@@ -281,16 +285,24 @@ def _lookup(page: Page, layers: dict[str, Layer], cell: Cell, name: str) -> str 
 def _page_placeholders(page: Page, globals_: dict[str, str]) -> None:
     layers = {ly.id: ly for ly in page.layers}
 
-    def replace(cell: Cell, text: str, html: bool) -> str:
+    def replace(cell: Cell, text: str, html: bool, fields: bool = True) -> str:
         def one(m: re.Match) -> str:
             name = m.group(1)
-            if name in ("label", "tooltip") or name.startswith("date{"):
+            if name in ("label", "tooltip"):
                 return m.group(0)
-            val = cell.id if name == "id" else _lookup(page, layers, cell, name)
+            val = None
+            if "{" not in name:
+                val = cell.id if name == "id" else _lookup(page, layers, cell, name)
+                if val is None:
+                    val = globals_.get(name)
             if val is None:
-                val = globals_.get(name)
-            if val is None:
-                return m.group(0)
+                marker = field_marker(name)
+                if marker is None:
+                    return m.group(0)
+                val, notes = marker
+                cell.notes.extend(f"%{name}%: {n}" for n in notes if n not in cell.notes)
+                if not fields:
+                    val = expand_fields(val)
             return html_escape(val) if html else val
 
         return _PLACEHOLDER.sub(one, text)
@@ -305,4 +317,4 @@ def _page_placeholders(page: Page, globals_: dict[str, str]) -> None:
             cell.value = replace(cell, cell.value, html)
             cell.label = parse_label(cell.value, cell.style)
         if cell.placeholders and cell.tooltip and "%" in cell.tooltip:
-            cell.tooltip = replace(cell, cell.tooltip, False)
+            cell.tooltip = replace(cell, cell.tooltip, False, fields=False)

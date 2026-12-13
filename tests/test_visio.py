@@ -109,3 +109,13 @@ def test_visio_vector_icons(visio_vector_run, fixture):
     scores = [p["ssim"] for p in f["pages"] if p["ssim"] is not None]
     if scores:
         assert min(scores) >= VECTOR_SSIM[_name(fixture)], scores
+
+
+def test_visio_date_field(visio_run):
+    """%date{yyyy}% (data.drawio) is a Visio date field: Visio shows the current year."""
+    import datetime as dt
+    import json
+
+    raw = json.loads((ROOT / "out" / "visio-check" / "visio" / "data.json").read_text(encoding="utf-8-sig"))
+    shown = [s.get("shown") for p in raw["pages"] for s in p["shapes"] if (s.get("text") or "").startswith("page Main")]
+    assert shown == [f"page Main 1/2 %unknown% {dt.date.today().year}"]

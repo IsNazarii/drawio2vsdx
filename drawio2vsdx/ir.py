@@ -105,6 +105,7 @@ class Cell:
     visible: bool = True
     collapsed: bool = False
     children: list[str] = field(default_factory=list)  # ids, z-order
+    notes: list[str] = field(default_factory=list)  # reader simplifications, for the report
 
 
 @dataclass

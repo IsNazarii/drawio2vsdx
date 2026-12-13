@@ -9,6 +9,7 @@ from conftest import FEATURES
 from lxml import etree
 
 from drawio2vsdx.convert import ConvertOptions, convert
+from drawio2vsdx.fields import FIELD_END, FIELD_START
 from drawio2vsdx.reader.parse import parse_file
 from drawio2vsdx.report import Level, Report
 from drawio2vsdx.validate import check_vsdx
@@ -118,8 +119,8 @@ def test_placeholders():
     assert text("p1") == "FW-1 10.9.9.9\nzone DMZ, rack R12\nKyiv-DC1 (NOC)"
     assert cells["p1"].tooltip == "FW-1 on Main"
     assert text("pc") == "DMZ"
-    # globals; unknown names and dates stay as they are
-    assert text("p2") == "page Main 1/2 %unknown% %date{yyyy}%"
+    # globals; unknown names stay as they are; dates become Visio date fields
+    assert text("p2") == f"page Main 1/2 %unknown% {FIELD_START}yyyy{FIELD_END}"
     # placeholder="name": the label is that attribute
     assert text("p3") == "from attribute"
     # without placeholders="1" nothing is replaced
@@ -149,3 +150,28 @@ def test_round_trip_keeps_data(tmp_path):
     }
     assert with_label("Docs").link == "https://example.com/device?id=1&x=2"
     assert with_label("see wiki").link == "https://example.org/wiki"
+
+
+def test_date_masks_to_visio_pictures():
+    from drawio2vsdx.fields import field_marker, visio_picture
+
+    assert visio_picture("dd.mm.yyyy HH:MM") == ("dd.MM.yyyy HH:mm", [])  # draw.io m = month, M = minute
+    assert visio_picture("isoDateTime") == ("yyyy-MM-dd\\THH:mm:ss", [])  # named mask, quoted literal
+    assert visio_picture('yyyy "week" x')[0] == "yyyy \\w\\e\\e\\k \\x"  # letters are literals
+    assert visio_picture("longTime")[1] == ["date format token 'Z' has no Visio equivalent: left out"]
+    assert field_marker("date") == (f"{FIELD_START}#20{FIELD_END}", [])
+    assert field_marker("time") == (f"{FIELD_START}#30{FIELD_END}", [])
+    assert field_marker("name") is None
+
+
+def test_date_field_written_like_visio(tmp_path):
+    import datetime as dt
+
+    _, _, roots, _ = _convert(tmp_path)
+    sh = _shape(roots[0], "page Main")
+    row = sh.find("v:Section[@N='Field']/v:Row", NS)
+    cells = {c.get("N"): c for c in row.findall("v:Cell", NS)}
+    assert (cells["Value"].get("F"), cells["Value"].get("U")) == ("NOW()", "DATE")
+    assert (cells["Format"].get("V"), cells["Format"].get("U")) == ("yyyy", "STR")
+    fld = sh.find("v:Text/v:fld", NS)
+    assert fld.get("IX") == "0" and fld.text == str(dt.date.today().year)

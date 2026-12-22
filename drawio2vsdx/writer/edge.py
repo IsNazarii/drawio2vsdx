@@ -374,7 +374,8 @@ def build_connector(
         cell(shape, "VerticalAlign", 1)
         bg = main.style.get("labelBackgroundColor")
         bgc = parse_color(bg, DEFAULT_LABEL_BG) if bg is not None else None
-        cell(shape, "TextBkgnd", bgc if bgc else 0)
+        if bgc:  # no cell = transparent (inherited); LibreOffice paints an explicit 0 black
+            cell(shape, "TextBkgnd", bgc)
         ctl = etree.SubElement(shape, v("Section"), N="Control")
         r = etree.SubElement(ctl, v("Row"), N="TextPosition")
         cell(r, "X", lx)

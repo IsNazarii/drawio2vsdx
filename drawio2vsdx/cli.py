@@ -13,7 +13,7 @@ from .convert import ConversionError, ConvertOptions, convert
 from .reader.decode import DecodeError
 from .report import Level, Report, group
 from .writer.package import WriteOptions
-from .writer.page import DEFAULT_SCALE
+from .writer.page import DEFAULT_SCALE, PAPERS
 
 log = logging.getLogger("drawio2vsdx")
 
@@ -58,6 +58,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pages", default="all", help="all | 1,3 | 2-4 | page name (default: all)")
     p.add_argument("--scale", type=float, default=DEFAULT_SCALE, help=f"pixels per inch (default {DEFAULT_SCALE:g})")
     p.add_argument("--page-size", action="store_true", help="use draw.io pageWidth/pageHeight instead of content bounds")
+    p.add_argument(
+        "--paper",
+        choices=tuple(PAPERS),
+        type=str.lower,
+        default="auto",
+        help="sheet each page is printed on, shrunk to fit (default: auto = A4, or A3 when A4 would shrink it below 75%%)",
+    )
     p.add_argument(
         "--reroute",
         choices=("never", "asneeded", "freely"),
@@ -117,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         write=WriteOptions(
             scale=args.scale,
             use_page_size=args.page_size,
+            paper=args.paper,
             template=args.template,
             reroute=args.reroute,
             icons=args.icons,

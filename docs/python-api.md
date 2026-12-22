@@ -89,6 +89,7 @@ convert(src, dst, options=None, report=None) -> Report
 | `reroute` | `"never"` | `"never"`, `"asneeded"` or `"freely"`: how Visio may reroute lines later | `--reroute` |
 | `scale` | `101.6` | draw.io pixels per inch | `--scale` |
 | `use_page_size` | `False` | use the draw.io page size instead of the drawing's extent | `--page-size` |
+| `paper` | `"auto"` | `"auto"`, `"a4"` or `"a3"`: paper each page is printed on, shrunk to fit one sheet | `--paper` |
 | `template` | `None` | blank `.vsdx` saved by Visio to build the file from; `None` is the bundled one | `--template` |
 
 ## The report

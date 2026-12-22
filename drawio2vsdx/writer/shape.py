@@ -192,7 +192,8 @@ def build_shape(
         cell(shape, "TextDirection", 0)
         bg = style.get("labelBackgroundColor")
         bgc = parse_color(bg, DEFAULT_LABEL_BG) if bg is not None else None
-        cell(shape, "TextBkgnd", bgc if bgc else 0)
+        if bgc:  # no cell = transparent (inherited); LibreOffice paints an explicit 0 black
+            cell(shape, "TextBkgnd", bgc)
         inside = (tb.x, tb.y, tb.width, tb.height) == (0, 0, w, h) and not tb.angle
         cx, cy = tb.x + tb.width / 2, tb.y + tb.height / 2
         # Visio mirrors the text block with FlipX/FlipY; draw.io keeps the label where it is.

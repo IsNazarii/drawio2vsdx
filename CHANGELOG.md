@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [semantic versioning](https://semver.org/) for the public interface described in [docs/python-api.md](docs/python-api.md#what-is-public).
 
+## Unreleased
+
+- **Prints on one sheet.** Paper (A4 or A3) and orientation are chosen from the drawing's size, and the drawing is shrunk to fit and centred. `--paper a4` or `--paper a3` (`WriteOptions.paper`) fixes the paper. The report warns (`print-scale`) when a page prints below 50%. Before, anything larger than A4 was split over several sheets.
+- **No dashed lines or frame over the drawing.** Files open with Visio's page breaks hidden, and the margin around the drawing is wider (50 px instead of 20 px).
+- **Labels no longer black in LibreOffice.** The text background is written only when a label has one.
+
 ## 0.2.0 — 2026-12-13
 
 - **Icons are editable Visio shapes by default** (`--icons vector`). `--icons image` gives the previous pictures.

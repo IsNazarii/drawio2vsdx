@@ -48,8 +48,10 @@ Pages are numbered from 1. Page names keep their spelling, Cyrillic included.
 
 ### Page size and scale
 
-- By default, each Visio page is as large as the drawing on it, plus a margin. `--page-size` uses the draw.io page size instead, if the diagram has one.
+- By default, each Visio page is as large as the drawing on it, plus a margin of about 0.5 in. `--page-size` uses the draw.io page size instead, if the diagram has one.
 - The scale is 101.6 px per inch (40 px per cm), the same as draw.io's own Visio import. A diagram converted to Visio and imported back into draw.io keeps its size. Change it with `--scale`.
+- Printing is set up so that the whole drawing fits on one sheet, portrait or landscape: A4, or A3 when A4 would shrink it below 75%. `--paper a4` or `--paper a3` always uses that paper. The drawing is centred on the sheet, and the report warns when it prints below 50%. To change the setup later, use **Design → Size** or **File → Print → Page Setup** in Visio.
+- Files open with page breaks hidden. To see where sheets end, turn on **View → Page Breaks**.
 
 ## Icons and stencils
 
@@ -149,6 +151,7 @@ The **code** says what the entry is about:
 | `icons-not-rendered`, `image-not-fetched` | draw.io was not found or failed; a web image was not downloaded |
 | `style` | a fill, line or text style Visio cannot show exactly |
 | `edge-style`, `edge-route`, `edge-label`, `edge-unglued`, `edge-skipped`, `line-jumps` | lines: arrowheads, curves, extra labels, ends that could not be glued, lines without a route, jumps |
+| `print-scale` | a page so large that it prints below 50% on one sheet |
 | `collapsed`, `hidden`, `no-geometry` | structure: collapsed containers, hidden cells, cells without position |
 | `link`, `label-link`, `placeholder` | data: links, links inside labels, placeholders and date formats |
 | `input`, `output-locked`, `output-collision` | errors: unreadable input, output open in another program, two inputs with the same output |
@@ -177,6 +180,7 @@ drawio2vsdx INPUT... [-o OUTPUT] [options]
 | `--pages SPEC` | `all` (default), `1,3`, `2-4`, page names, or a mix |
 | `--scale PX` | pixels per inch (default 101.6) |
 | `--page-size` | use the draw.io page size instead of the drawing's extent |
+| `--paper auto\|a4\|a3` | paper each page is printed on, see [Page size and scale](#page-size-and-scale) (default `auto`) |
 | `--reroute never\|asneeded\|freely` | how Visio may reroute lines later. `never` (default) keeps the draw.io route even when shapes move; `asneeded` lets Visio reroute a line when a shape gets in its way; `freely` lets Visio reroute lines at any time |
 | `--icons vector\|image\|placeholder` | how shapes without a Visio equivalent are written (default `vector`) |
 | `--drawio PATH` | draw.io Desktop executable |

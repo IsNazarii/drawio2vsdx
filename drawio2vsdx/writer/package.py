@@ -21,11 +21,11 @@ from lxml import etree
 
 from ..ir import CellKind, Document
 from ..reader.style import parse_color
-from ..report import Report
+from ..report import Level, Report
 from .content import build_page_contents, edge_extents, layer_names, uses_layers
 from .data import add_data
 from .edge import plan_edges
-from .page import DEFAULT_SCALE, build_page_sheet, compute_layout
+from .page import DEFAULT_SCALE, MIN_READABLE_SCALE, PAPER_A3, build_page_sheet, compute_layout, print_setup
 from .xmlutil import CT_PAGE, NS_CT, NS_R, NS_RELS, NSMAP, REL_IMAGE, REL_PAGE, REL_PAGES, cell, to_bytes, v
 
 PAGES_DIR = "visio/pages/"
@@ -44,6 +44,7 @@ class WriteOptions:
     use_icon_cache: bool = True
     icon_scale: float = 3.0  # picture pixels per draw.io pixel
     fetch_images: bool = False  # let draw.io load http(s) images
+    paper: str = "auto"  # auto | a4 | a3: sheet the drawing is printed on
 
 
 @dataclass
@@ -129,10 +130,14 @@ def write_vsdx(
         plans, edge_notes = plan_edges(page)
         layout = compute_layout(page, options.scale, options.use_page_size, edge_extents(plans, page))
         layouts.append(layout)
+        kind, _, print_scale = print_setup(layout.width_in, layout.height_in, options.paper)
+        if report is not None and print_scale < MIN_READABLE_SCALE:
+            sheet_name = "A3" if kind == PAPER_A3 else "A4"
+            report.add(Level.WARNING, "print-scale", f"prints on one {sheet_name} sheet at {print_scale:.0%}: labels may be too small to read", page=page.name)
         layers = None
         if uses_layers(page):
             layers = [(n, ly.visible, ly.locked) for n, ly in zip(layer_names(page), page.layers)]
-        sheet = build_page_sheet(base_sheet, layout, layers)
+        sheet = build_page_sheet(base_sheet, layout, layers, options.paper)
         if page.attributes:
             add_data(sheet, page.attributes, [], None)  # page data -> the page's Shape Data
         pe = _page_entry(pages_root, pages_rels, ct, pages_dir, i, names[i - 1], sheet)
@@ -154,7 +159,7 @@ def write_vsdx(
             shape_ids.append(ids)
     for k, i in enumerate(backgrounds):
         n = len(doc.pages) + k + 1
-        pe = _page_entry(pages_root, pages_rels, ct, pages_dir, n, names[n - 1], build_page_sheet(base_sheet, layouts[i]))
+        pe = _page_entry(pages_root, pages_rels, ct, pages_dir, n, names[n - 1], build_page_sheet(base_sheet, layouts[i], paper=options.paper))
         pe.set("Background", "1")
         parts[pages_dir + f"page{n}.xml"] = to_bytes(_background_contents(layouts[i], _background_color(doc.pages[i])))
 
@@ -162,6 +167,7 @@ def write_vsdx(
     parts[_rels_name(pages_part)] = to_bytes(pages_rels)
     parts["[Content_Types].xml"] = to_bytes(ct)
     _fix_app_props(parts, names)
+    _hide_page_breaks(parts)
 
     order = ["[Content_Types].xml"] + [n for n in parts if n != "[Content_Types].xml"]
     buf = io.BytesIO()
@@ -215,7 +221,6 @@ def collect_icons(doc: Document, options: WriteOptions, report: Report | None) -
         render_style,
     )
     from ..mapping.primitives import build_geometry
-    from ..report import Level
 
     if options.icons not in ("image", "vector"):
         return {}
@@ -327,6 +332,18 @@ def unique_page_names(names: list[str]) -> list[str]:
 
 NS_EP = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
 NS_VT = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"
+
+
+def _hide_page_breaks(parts: dict[str, bytes]) -> None:
+    """Open without the page-break view: its dashed sheet edges and margin frame look like
+    part of the drawing. Done here, not in the template, so that any template works."""
+    name = "visio/windows.xml"
+    if name not in parts:
+        return
+    root = etree.fromstring(parts[name], _PARSER)
+    for el in root.iter(v("ShowPageBreaks")):
+        el.text = "0"
+    parts[name] = to_bytes(root)
 
 
 def _fix_app_props(parts: dict[str, bytes], page_names: list[str]) -> None:

@@ -14,7 +14,15 @@ from ..ir import Page, Rect
 from .xmlutil import NSMAP, cell, set_cell, v
 
 DEFAULT_SCALE = 40 * 2.54  # px per inch; mxVsdxUtils (importer) and VsdxExport.CONVERSION_FACTOR
-PAGE_MARGIN_PX = 20.0
+PAGE_MARGIN_PX = 50.0  # ~0.5 in: wider than the template's 0.25 in print margins
+
+# Print setup (D-059): Visio PaperKind -> portrait size in inches
+PAPER_A4, PAPER_A3 = 9, 8
+PAPER_SIZES = {PAPER_A4: (8.27, 11.69), PAPER_A3: (11.69, 16.54)}
+PRINT_MARGIN_IN = 0.25  # Visio's default PageLeftMargin etc.
+MIN_A4_SCALE = 0.75  # shrunk further than this, small labels are hard to read: use A3
+MIN_READABLE_SCALE = 0.5  # shrunk further than this, the report warns
+PAPERS = {"a4": (PAPER_A4,), "a3": (PAPER_A3,), "auto": (PAPER_A4, PAPER_A3)}
 
 
 @dataclass
@@ -59,10 +67,30 @@ def compute_layout(page: Page, scale: float = DEFAULT_SCALE, use_page_size: bool
     )
 
 
+def print_setup(width_in: float, height_in: float, paper: str = "auto") -> tuple[int, bool, float]:
+    """(PaperKind, landscape, scale) that put the whole drawing on one sheet; scale <= 1.
+
+    ``paper``: ``a4``, ``a3``, or ``auto`` (A4, or A3 if A4 needs less than MIN_A4_SCALE)."""
+    if paper not in PAPERS:
+        raise ValueError(f"paper must be one of {', '.join(PAPERS)}, not {paper!r}")
+    landscape = width_in > height_in
+
+    def fit(kind: int) -> float:
+        pw, ph = PAPER_SIZES[kind]
+        if landscape:
+            pw, ph = ph, pw
+        return min(1.0, (pw - 2 * PRINT_MARGIN_IN) / width_in, (ph - 2 * PRINT_MARGIN_IN) / height_in)
+
+    first, last = PAPERS[paper][0], PAPERS[paper][-1]
+    kind = first if fit(first) >= MIN_A4_SCALE else last
+    return kind, landscape, fit(kind)
+
+
 def build_page_sheet(
     template_sheet: etree._Element | None,
     layout: PageLayout,
     layers: list[tuple[str, bool, bool]] | None = None,
+    paper: str = "auto",
 ) -> etree._Element:
     """``layers``: (name, visible, locked) per Visio layer, in index order (``LayerMember``)."""
     sheet = deepcopy(template_sheet) if template_sheet is not None else etree.Element(v("PageSheet"), nsmap=NSMAP)
@@ -78,6 +106,14 @@ def build_page_sheet(
     if len(scales) != 2 or scales["PageScale"].get("V") != scales["DrawingScale"].get("V"):
         set_cell(sheet, "PageScale", 1, "IN_F")
         set_cell(sheet, "DrawingScale", 1, "IN_F")
+    kind, landscape, print_scale = print_setup(layout.width_in, layout.height_in, paper)
+    set_cell(sheet, "PaperKind", kind)
+    set_cell(sheet, "PrintPageOrientation", 2 if landscape else 1)
+    set_cell(sheet, "OnPage", int(print_scale < 1))  # 1 = fit to PagesX x PagesY sheets
+    set_cell(sheet, "PagesX", 1)
+    set_cell(sheet, "PagesY", 1)
+    set_cell(sheet, "CenterX", 1)
+    set_cell(sheet, "CenterY", 1)
     if layers:
         # as Visio writes it (Color 255 = shapes keep their own colours)
         sec = etree.SubElement(sheet, v("Section"), N="Layer")

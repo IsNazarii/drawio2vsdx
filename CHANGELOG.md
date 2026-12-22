@@ -2,12 +2,11 @@
 
 All notable changes. Versions follow [semantic versioning](https://semver.org/) for the public interface described in [docs/python-api.md](docs/python-api.md#what-is-public).
 
-## Unreleased
+## 0.3.0 — 2026-12-22
 
 - **Prints on one sheet.** Paper (A4 or A3) and orientation are chosen from the drawing's size, and the drawing is shrunk to fit and centred. `--paper a4` or `--paper a3` (`WriteOptions.paper`) fixes the paper. The report warns (`print-scale`) when a page prints below 50%. Before, anything larger than A4 was split over several sheets.
 - **No dashed lines or frame over the drawing.** Files open with Visio's page breaks hidden, and the margin around the drawing is wider (50 px instead of 20 px).
 - **Labels no longer black in LibreOffice.** The text background is written only when a label has one.
-
 - **Labels at draw.io's height.** Visio puts the baseline at the same height for every font, a browser does not: labels were up to 0.12 em too high (Segoe UI, Verdana, Tahoma), about 0.05 em for Arial. Now they are within about 1 px.
 - **Dashes like draw.io's.** The nearest Visio line pattern is chosen for every `dashPattern`. Default dashes were twice as long as in draw.io, dots too sparse.
 

@@ -7,7 +7,7 @@ Public API (see docs/python-api.md)::
     report = convert("in.drawio", "out.vsdx")
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .convert import ConversionError, ConvertOptions, convert
 from .icons import RenderError

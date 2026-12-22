@@ -89,8 +89,8 @@ The HTML report goes to `out/visio-check/index.html`, and `summary.json` holds t
 4. Commit, then tag and push the tag:
 
    ```
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.3.0
+   git push origin v0.3.0
    ```
 
 5. CI then publishes a GitHub release with:

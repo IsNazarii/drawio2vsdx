@@ -8,6 +8,9 @@ All notable changes. Versions follow [semantic versioning](https://semver.org/) 
 - **No dashed lines or frame over the drawing.** Files open with Visio's page breaks hidden, and the margin around the drawing is wider (50 px instead of 20 px).
 - **Labels no longer black in LibreOffice.** The text background is written only when a label has one.
 
+- **Labels at draw.io's height.** Visio puts the baseline at the same height for every font, a browser does not: labels were up to 0.12 em too high (Segoe UI, Verdana, Tahoma), about 0.05 em for Arial. Now they are within about 1 px.
+- **Dashes like draw.io's.** The nearest Visio line pattern is chosen for every `dashPattern`. Default dashes were twice as long as in draw.io, dots too sparse.
+
 ## 0.2.0 — 2026-12-13
 
 - **Icons are editable Visio shapes by default** (`--icons vector`). `--icons image` gives the previous pictures.

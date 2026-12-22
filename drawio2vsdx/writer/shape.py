@@ -14,11 +14,17 @@ from ..ir import Cell
 from ..mapping.geometry import ShapeGeometry, SubPath
 from ..reader.style import DEFAULT_FILL, DEFAULT_LABEL_BG, DEFAULT_STROKE, get_float, is_true, parse_color
 from .page import PageLayout
-from .text import text_block, write_text_sections
+from .text import align_baseline, text_block, write_text_sections
 from .xmlutil import cell, fmt, v
 
-# draw.io dashPattern -> Visio LinePattern. [VERIFY on ref-connectors] 2 = dash, 3 = dot.
-DOTTED_PATTERNS = {"1 1", "1 2", "1 3", "1 4", "1 5"}
+# Visio LinePattern -> dash, gap, ... in line widths, measured in Visio 2024 (D-062). Of equally
+# near patterns the first one is taken.
+LINE_PATTERNS: dict[int, tuple[float, ...]] = {
+    2: (8, 4), 9: (4, 2), 16: (16, 8), 3: (1, 4), 10: (1, 2), 17: (1, 8), 23: (2, 1),
+    4: (8, 4, 1, 4), 11: (4, 2, 1, 2), 18: (16, 8, 1, 8), 7: (20, 4, 8, 4), 14: (10, 2, 4, 2), 21: (40, 8, 16, 8),
+    5: (8, 4, 1, 4, 1, 4), 12: (4, 2, 1, 2, 1, 2), 19: (16, 8, 1, 8, 1, 8),
+}  # fmt: skip
+DEFAULT_DASH = (3.0, 3.0)  # mxSvgCanvas2D: dashPattern of dashed=1
 # gradientDirection -> legacy Visio gradient FillPattern (as draw.io's own exporter wrote it).
 GRADIENT_PATTERNS = {"south": 28, "east": 25, "west": 27, "north": 30}
 
@@ -26,6 +32,30 @@ GRADIENT_PATTERNS = {"south": 28, "east": 25, "west": 27, "north": 30}
 def _opacity(style: dict[str, str], key: str) -> float:
     """0..1 alpha combining ``opacity`` with ``fillOpacity``/``strokeOpacity``."""
     return max(0.0, min(1.0, get_float(style, "opacity", 100) / 100 * get_float(style, key, 100) / 100))
+
+
+def line_pattern(style: dict[str, str]) -> int:
+    """The Visio LinePattern nearest to the draw.io dashes (by the ratio of each dash and gap)."""
+    try:
+        dash = tuple(float(x) for x in (style.get("dashPattern") or "").replace(",", " ").split())
+    except ValueError:
+        dash = ()
+    if not dash or not all(math.isfinite(x) and x >= 0 for x in dash) or not any(dash):
+        dash = DEFAULT_DASH
+    if len(dash) % 2:  # SVG repeats an odd list
+        dash *= 2
+    if is_true(style, "fixDash"):  # px instead of line widths
+        width = max(get_float(style, "strokeWidth", 1), 0.1)
+        dash = tuple(x / width for x in dash)
+    if len(dash) not in (2, 4, 6) or (len(dash) == 4 and dash[:2] == dash[2:]):
+        dash = (sum(dash[::2]) / len(dash[::2]), sum(dash[1::2]) / len(dash[1::2]))
+
+    def distance(ref: tuple[float, ...]) -> float:
+        n = len(dash)
+        turns = [dash[i:] + dash[:i] for i in range(0, n, 2)]  # the pattern may start at any dash
+        return min(sum(abs(math.log(max(a, 0.5) / b)) for a, b in zip(t, ref)) for t in turns)
+
+    return min((k for k, ref in LINE_PATTERNS.items() if len(ref) == len(dash)), key=lambda k: round(distance(LINE_PATTERNS[k]), 6))
 
 
 def line_cells(shape: etree._Element, style: dict[str, str], scale: float) -> None:
@@ -36,8 +66,7 @@ def line_cells(shape: etree._Element, style: dict[str, str], scale: float) -> No
     cell(shape, "LineColor", color)
     cell(shape, "LineWeight", get_float(style, "strokeWidth", 1) / scale, "PT")
     if is_true(style, "dashed"):
-        pattern = (style.get("dashPattern") or "").strip()
-        cell(shape, "LinePattern", 3 if pattern in DOTTED_PATTERNS else 2)
+        cell(shape, "LinePattern", line_pattern(style))
     else:
         cell(shape, "LinePattern", 1)
     alpha = _opacity(style, "strokeOpacity")
@@ -183,7 +212,7 @@ def build_shape(
     text_el = None
     if draw_text and c.label:
         tb = text_block(style, c.label, w, h, geo.label_margins)
-        ml, mt, mr, mb = tb.margins
+        ml, mt, mr, mb = align_baseline(tb.margins, tb.valign, c.label, style)
         cell(shape, "LeftMargin", ml / s, "PT")
         cell(shape, "RightMargin", mr / s, "PT")
         cell(shape, "TopMargin", mt / s, "PT")

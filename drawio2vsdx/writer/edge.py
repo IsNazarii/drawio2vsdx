@@ -26,7 +26,7 @@ from ..mapping.route import Route, compute_routes
 from ..reader.style import DEFAULT_LABEL_BG, LINE_ARCSIZE, get_float, is_true, parse_color
 from .page import PageLayout
 from .shape import line_cells, shadow_cells
-from .text import base_format, estimate_size, spacing, write_text_sections
+from .text import align_baseline, base_format, estimate_size, spacing, write_text_sections
 from .xmlutil import cell, fmt, v
 
 # --reroute -> ConFixedCode (0 reroute freely, 1 as needed, 2 never; Microsoft docs)
@@ -339,6 +339,8 @@ def build_connector(
     if is_true(style, "flowAnimation"):
         # draw.io animates a dashed stroke; Visio has no animation: keep the dashes
         style = {**style, "dashed": "1"}
+        if not style.get("dashPattern"):
+            style.update(dashPattern="8 8", fixDash="1")  # the CSS animation's stroke-dasharray: 8
         notes.append("flow animation written as a dashed line (Visio does not animate lines)")
     line_cells(shape, style, s)
     if is_true(style, "rounded") and not curved and len(pts) > 2:
@@ -359,7 +361,7 @@ def build_connector(
     if main is not None:
         lx, ly = layout.x(main.x) - bx, layout.y(main.y) - by
         tw, th = main.width / s, main.height / s
-        ml, mt, mr, mb = spacing(main.style)
+        ml, mt, mr, mb = align_baseline(spacing(main.style), 1, main.paragraphs, main.style)
         cell(shape, "TxtPinX", lx, formula="SETATREF(Controls.TextPosition)")
         cell(shape, "TxtPinY", ly, formula="SETATREF(Controls.TextPosition.Y)")
         cell(shape, "TxtWidth", tw)

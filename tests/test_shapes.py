@@ -213,8 +213,8 @@ def test_styles_written():
     assert _cell(_by_text(page, "no fill"), "FillPattern") == "0"
     assert _cell(_by_text(page, "no line"), "LinePattern") == "0"
     assert float(_cell(_by_text(page, "thick"), "LineWeight")) == pytest.approx(4 / S)
-    assert _cell(_by_text(page, "dashed"), "LinePattern") == "2"
-    assert _cell(_by_text(page, "dotted"), "LinePattern") == "3"
+    assert _cell(_by_text(page, "dashed"), "LinePattern") == "9"
+    assert _cell(_by_text(page, "dotted"), "LinePattern") == "10"
     assert float(_cell(_by_text(page, "opacity 50"), "FillForegndTrans")) == pytest.approx(0.5)
     assert _cell(_by_text(page, "shadow"), "ShdwPattern") == "1"
     assert _cell(_by_text(page, "light-dark"), "FillForegnd") == "#E1D5E7"
@@ -270,7 +270,7 @@ def test_unsupported_reported_and_placeholder():
     codes = [(e.code, e.cell) for e in report.entries if e.level == Level.UNSUPPORTED]
     assert ("shape-placeholder", "r1") in codes and ("shape-placeholder", "i1") in codes
     router = _by_text(page, "Router")
-    assert _cell(router, "LinePattern") == "2"
+    assert _cell(router, "LinePattern") == "9"
 
 
 def test_group_is_visio_group():
@@ -337,6 +337,41 @@ def test_link_in_label_blue_underlined_space_outside():
     assert [(r.text, r.color, r.underline) for r in p.runs] == [("see ", None, None), ("wiki", "#0000EE", True)]
     (p,) = parse_label('<a href="x" style="color:#ff0000;text-decoration:none">r</a>', {"html": "1"})
     assert (p.runs[0].color, p.runs[0].underline) == ("#FF0000", False)
+
+
+@pytest.mark.parametrize(
+    ("style", "pattern"),
+    [
+        ({}, 9),  # draw.io's 3 3
+        ({"dashPattern": "1 1"}, 10), ({"dashPattern": "1 2"}, 10), ({"dashPattern": "1 4"}, 3), ({"dashPattern": "1 8"}, 17),
+        ({"dashPattern": "8 4"}, 2), ({"dashPattern": "6 3"}, 2), ({"dashPattern": "8 8"}, 2), ({"dashPattern": "12 12"}, 16),
+        ({"dashPattern": "8"}, 2), ({"dashPattern": "8 4 1 4"}, 4), ({"dashPattern": "1 4 8 4"}, 4), ({"dashPattern": "8 4 1 4 1 4"}, 5),
+        ({"dashPattern": "8 8", "fixDash": "1", "strokeWidth": "4"}, 9),
+        ({"dashPattern": "0 3"}, 3), ({"dashPattern": "0 0"}, 9), ({"dashPattern": "nan 1"}, 9), ({"dashPattern": "x"}, 9),
+    ],
+)  # fmt: skip
+def test_line_pattern(style, pattern):
+    from drawio2vsdx.writer.shape import line_pattern
+
+    assert line_pattern({"dashed": "1", **style}) == pattern
+
+
+@pytest.mark.parametrize(
+    ("font", "valign", "margins"),
+    [
+        # draw.io's baseline is size * ((ascent - descent) / 2 - 0.3) lower: Arial 0.0465 em
+        ("Helvetica", 0, (2, 2.93, 2, 2)),
+        ("Helvetica", 1, (2, 3.86, 2, 2)),
+        ("Helvetica", 2, (2, 2, 2, 1.07)),
+        ("Segoe UI", 2, (2, 2, 2, 0)),  # 2.28 px: not below 0
+        ("Courier New", 1, (2, 2, 2, 3.34)),  # higher
+    ],
+)
+def test_align_baseline(font, valign, margins):
+    from drawio2vsdx.writer.text import align_baseline
+
+    style = {"fontFamily": font, "fontSize": "20"}
+    assert align_baseline((2, 2, 2, 2), valign, parse_label("a", {}), style) == pytest.approx(margins)
 
 
 @pytest.mark.parametrize(

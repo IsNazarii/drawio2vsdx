@@ -24,6 +24,7 @@ $ErrorActionPreference = 'Stop'
 $out = Join-Path $JobDir 'out'
 New-Item -ItemType Directory -Force $out | Out-Null
 $job = Get-Content -Raw -Encoding UTF8 (Join-Path $JobDir 'job.json') | ConvertFrom-Json
+$dpi = 304.8  # as drawio_pngs in run.py renders: 101.6 px per inch, 3 times
 $dragLimit = if ($job.drag_limit) { [int]$job.drag_limit } else { 40 }
 
 $progress = Join-Path $out 'progress.log'
@@ -187,6 +188,9 @@ try {
     Get-Process VISIO -ErrorAction SilentlyContinue | Stop-Process -Force
     $app = New-Object -ComObject Visio.InvisibleApp
     $app.AlertResponse = 1          # never block on a dialog
+    # Page.Export uses the screen resolution by default: it differs between machines (Windows
+    # display scaling) and is too low to compare small drawings
+    $app.Settings.SetRasterExportResolution(3, $dpi, $dpi, 0)   # visRasterUseCustomResolution, pixels per inch
     Log "app started"
     foreach ($name in $job.files) {
         $path = [string](Join-Path $JobDir $name)
@@ -249,5 +253,8 @@ try {
 } catch {
     @{ ok = $false; error = $_.Exception.Message; at = $_.InvocationInfo.PositionMessage } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $out 'done.json')
 } finally {
-    if ($app -ne $null) { try { $app.Quit() } catch {} }
+    if ($app -ne $null) {
+        try { $app.Settings.SetRasterExportResolution(0) } catch {}   # visRasterUseScreenResolution, the default
+        try { $app.Quit() } catch {}
+    }
 }

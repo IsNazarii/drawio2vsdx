@@ -4,11 +4,13 @@ offers, measured from the Windows TrueType files (the fonts Visio draws with).
     python scripts/make_fontmetrics.py C:/Windows/Fonts   # or a copy of those .ttf files
     ruff format drawio2vsdx/writer/fontmetrics.py
 
-Only advance widths (1/1000 em) of a fixed character set are stored, no glyph data.
+Only advance widths of a fixed character set and the ascent/descent (1/1000 em) are stored,
+no glyph data.
 """
 
 from __future__ import annotations
 
+import struct
 import sys
 from pathlib import Path
 
@@ -49,6 +51,16 @@ def _find(folder: Path, stem: str) -> Path:
     raise SystemExit(f"{stem}.ttf not found in {folder}")
 
 
+def _win_metrics(path: Path) -> tuple[int, int]:
+    """OS/2 usWinAscent, usWinDescent in 1/1000 em (the same in the regular and bold files)."""
+    d = path.read_bytes()
+    n = struct.unpack(">H", d[4:6])[0]
+    offsets = {d[12 + 16 * i : 16 + 16 * i]: struct.unpack(">I", d[20 + 16 * i : 24 + 16 * i])[0] for i in range(n)}
+    upm = struct.unpack(">H", d[offsets[b"head"] + 18 : offsets[b"head"] + 20])[0]
+    asc, desc = struct.unpack(">HH", d[offsets[b"OS/2"] + 74 : offsets[b"OS/2"] + 78])
+    return round(asc * 1000 / upm), round(desc * 1000 / upm)
+
+
 def main() -> None:
     folder = Path(sys.argv[1])
     lines = [
@@ -58,6 +70,11 @@ def main() -> None:
         '"""',
         "",
         f"CHARSET = {CHARSET!r}",
+        "",
+        "# font name -> (ascent, descent), 1/1000 em: OS/2 usWinAscent, usWinDescent (what browsers use on Windows)",
+        "VMETRICS = {",
+        *(f"    {name!r}: {_win_metrics(_find(folder, stems[0]))}," for name, stems in FONTS.items()),
+        "}",
         "",
         "# font name (lower case) -> (regular, bold): widths of CHARSET, space-separated",
         "WIDTHS = {",

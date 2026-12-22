@@ -14,7 +14,7 @@ from ..fields import FIELD_RE, FIELD_START, field_format, sample
 from ..fields import expand as expand_fields
 from ..ir import TextParagraph
 from ..reader.style import DEFAULT_FONT_COLOR, DEFAULT_SPACING, LINE_HEIGHT, get_float, parse_color
-from .fontmetrics import CHARSET, WIDTHS
+from .fontmetrics import CHARSET, VMETRICS, WIDTHS
 from .xmlutil import cell, v
 
 # Fonts draw.io uses that Windows does not have (Windows itself substitutes Helvetica -> Arial).
@@ -141,6 +141,38 @@ def spacing(style: dict[str, str]) -> tuple[float, float, float, float]:
         s + get_float(style, "spacingRight", 0),
         s + get_float(style, "spacingBottom", 0),
     )
+
+
+def _baseline_shift(f: CharFormat) -> float:
+    """px by which draw.io draws a line of ``f`` lower than Visio does (D-061).
+
+    A browser centres ascent + descent in the line height, so the baseline depends on the
+    font; Visio puts it at 3/4 of the line height for every font (measured in Visio, 8 fonts,
+    10-36 px)."""
+    key = f.font.lower()
+    asc, desc = VMETRICS.get(_FONT_ALIAS.get(key, key), VMETRICS["arial"])
+    return f.size_px * ((asc - desc) / 2000 - LINE_HEIGHT / 4)
+
+
+def align_baseline(
+    margins: tuple[float, float, float, float], valign: int, paragraphs: list[TextParagraph], style: dict[str, str]
+) -> tuple[float, float, float, float]:
+    """``margins`` (left, top, right, bottom px) changed so that Visio's baselines land where
+    draw.io's are. A middle-aligned text moves by half of a margin change; margins stay >= 0
+    (or as negative as the diagram has them)."""
+    base = base_format(style)
+    lines = [_baseline_shift(max((f for _, f in runs), key=lambda f: f.size_px, default=base)) for runs in run_formats(paragraphs, base)]
+    if not lines:
+        return margins
+    left, top, right, bottom = margins
+    if valign == 0:
+        top = max(top + lines[0], min(top, 0.0))
+    elif valign == 2:
+        bottom = max(bottom - lines[-1], min(bottom, 0.0))
+    else:
+        d = 2 * sum(lines) / len(lines)
+        top, bottom = (top + d, bottom) if d > 0 else (top, bottom - d)
+    return left, top, right, bottom
 
 
 def base_spacing_top(style: dict[str, str]) -> float:

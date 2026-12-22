@@ -261,8 +261,8 @@ def test_arrows_and_line_styles_written():
     assert ("ar9", "edge-style") in approx  # async
     assert ("ar6", "edge-style") not in approx  # openThin = Visio 7
     assert ("v7", "edge-style") in approx  # flow animation
-    dashed = [s for s in conns.values() if _cell(s, "LinePattern") is not None and _val(s, "LinePattern") in (2, 3)]
-    assert len(dashed) == 3  # dashed, dotted and flowAnimation (drawn dashed)
+    dashed = [s for s in conns.values() if _cell(s, "LinePattern") is not None and _val(s, "LinePattern") != 1]
+    assert sorted(_val(s, "LinePattern") for s in dashed) == [2, 3, 9]  # flowAnimation (8 px dashes), dotted 1 4, dashed 3 3
     trans = [s for s in conns.values() if _cell(s, "LineColorTrans") is not None and _val(s, "LineColorTrans") == pytest.approx(0.6)]
     assert len(trans) == 1
 

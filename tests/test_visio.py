@@ -26,23 +26,24 @@ pytestmark = pytest.mark.visio
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKS = ("opened", "unchanged", "glue", "drag", "text", "data")
-# fixture -> minimal SSIM of Visio's render against draw.io's (measured minus a margin)
+# fixture -> minimal SSIM of Visio's render against draw.io's (both at 3 px per draw.io px; measured
+# on Windows 11 with Visio and draw.io Desktop, 2026-12-22, minus a margin)
 SSIM_VISIO: dict[str, float] = {
-    "edge-basic.vsdx": 0.93,
-    "edges-routes.vsdx": 0.95,
-    "edges-style.vsdx": 0.89,
-    "group.vsdx": 0.92,
-    "primitives.vsdx": 0.92,
-    "styles.vsdx": 0.88,
-    "text.vsdx": 0.93,
-    "transform.vsdx": 0.83,
-    "one-page.vsdx": 0.86,
+    "edge-basic.vsdx": 0.95,
+    "edges-routes.vsdx": 0.98,
+    "edges-style.vsdx": 0.94,
+    "group.vsdx": 0.96,
+    "primitives.vsdx": 0.96,
+    "styles.vsdx": 0.95,
+    "text.vsdx": 0.97,
+    "transform.vsdx": 0.96,
+    "one-page.vsdx": 0.93,
     "ring-censored.vsdx": 0.97,  # with stage 4 icons: 0.991
-    "icons.vsdx": 0.80,
-    "data.vsdx": 0.85,  # measured 0.944 / 0.898
-    "house-style.vsdx": 0.90,  # measured 0.930
+    "icons.vsdx": 0.95,
+    "data.vsdx": 0.90,
+    "house-style.vsdx": 0.94,
     # pages: groups, containers, table, layers (hidden layer widens the Visio page), background
-    "structure.vsdx": 0.65,
+    "structure.vsdx": 0.70,
 }
 
 
@@ -86,7 +87,7 @@ def test_visio_render_similar(visio_run, name):
 
 
 # --- --icons vector (stage 6): the icon fixtures again, icons as Visio shapes ---------------------
-VECTOR_SSIM = {"icons.vsdx": 0.80, "house-style.vsdx": 0.90, "ring-censored.vsdx": 0.97}  # measured 0.827 / 0.930 / 0.991
+VECTOR_SSIM = {"icons.vsdx": 0.92, "house-style.vsdx": 0.94, "ring-censored.vsdx": 0.97}  # measured 0.945 / 0.963 / (at screen resolution) 0.991
 
 
 def _vector_fixtures() -> list[Path]:

@@ -16,7 +16,9 @@ import html
 import json
 import shutil
 import sys
+import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,16 +50,16 @@ def _inputs(args: list[str]) -> list[Path]:
 def drawio_pngs(src: Path, n_pages: int, out_dir: Path) -> list[Path | None]:
     exe = tools.drawio()
     out_dir.mkdir(parents=True, exist_ok=True)
+    if exe is None:
+        return [None] * n_pages
     pngs: list[Path | None] = []
-    for i in range(n_pages):
-        png = out_dir / f"{src.name.split('.')[0]}-drawio-p{i + 1}.png"
-        if exe is None:
-            pngs.append(None)
-            continue
-        try:
-            pngs.append(tools.drawio_export(exe, src, png, "png", page_index=i + 1))
-        except (RuntimeError, OSError):
-            pngs.append(None)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:  # own profile: runs do not share a cache
+        for i in range(n_pages):
+            png = out_dir / f"{src.name.split('.')[0]}-drawio-p{i + 1}.png"
+            try:  # scale 3: the resolution of check.ps1
+                pngs.append(tools.drawio_export(exe, src, png, "png", page_index=i + 1, extra=["-s", "3", f"--user-data-dir={profile}"]))
+            except (RuntimeError, OSError):
+                pngs.append(None)
     return pngs
 
 
@@ -79,11 +81,16 @@ def run(inputs: list[Path], out: Path, drag_limit: int = 40, icons: str = "image
     results = remote.check_files([c.vsdx for c in cases.values()], out / "visio", drag_limit=drag_limit) if cases else {}
     visio_secs = time.monotonic() - t0
     summary = {"visio_seconds": round(visio_secs, 1), "conversion_errors": conversion_errors, "files": {}}
+    with ThreadPoolExecutor(4) as pool:
+        renders = {
+            name: pool.submit(drawio_pngs, case.source, len(results.get(name, {}).get("pages") or []), out / "drawio")
+            for name, case in cases.items()
+        }
     for name, case in cases.items():
         res = results.get(name, {"missing": True})
         checks = analyze.run_checks(res, case)
         pages = res.get("pages") or []
-        refs = drawio_pngs(case.source, len(pages), out / "drawio")
+        refs = renders[name].result()
         imgs = []
         for page, ref in zip(pages, refs):
             vis = out / "visio" / page["png"] if page.get("png") else None
